@@ -37,6 +37,21 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
      Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.
   2. Fitur khusus enam departemen sesuai `docs/ai/FITUR_DEPARTEMEN.md` (keputusan pemilik; jangan
      ditanyakan ulang). Urutan: Internal, Eksternal, Kaderisasi, Minat dan Bakat, Kominfo, RnD.
+- **Progres fondasi visual (2026-11-15, terhenti karena batas pemakaian):**
+  - Selesai: ADR-065, empat paket (`recharts`, `@dnd-kit/modifiers`, `react-day-picker`, `date-fns`),
+    komponen shadcn di `components/ui/` (sidebar, separator, sheet, breadcrumb, dropdown-menu, tabs,
+    toggle, toggle-group, scroll-area, popover, kbd, spinner, empty, item, chart, calendar,
+    collapsible, progress), dan `Button` dengan `size`, varian `outline`, dan `asChild`.
+  - **Belum:** komponen itu belum dipakai di halaman mana pun. Langkah berikutnya: tulis
+    `components/layout/AppSidebar.tsx` dan `SiteHeader.tsx` di atas `components/ui/sidebar.tsx`, ganti
+    `components/layout/Sidebar.tsx` + `Header.tsx`, baca cookie `sidebar_state` di
+    `app/(dashboard)/layout.tsx`, ubah `top-[52px]` (AcaraHeader, EditorForm) ke tinggi header baru,
+    lalu Beranda `dashboard-01`. Rancangan: menu peran sebagai grup berlabel, baris "Buat baru" +
+    kotak masuk persetujuan, Bantuan + Dhana di bawah, menu pengguna (profil, tema, keluar) di kaki
+    sidebar. Kontrak test id ada di ADR-065. `e2e/login.spec.ts` baris 145 perlu ikut diubah bila
+    menu keluar tidak lagi `<details>`.
+  - Pratinjau lokal: `.claude/launch.json` di folder induk (`D:\Software\HMIF_Center`), harness tanpa
+    login di `/qa/sidebar?role=KETUA`.
 - **Masih ditunggu dari pemilik:** password DB dan secret key proyek Testing di `.env.test`, file aset
   Kominfo, contoh Word proposal sponsor/studi banding/company visit.
 - **Aturan yang tetap berlaku:** commit tanpa atribusi atau co-author AI; Node 22 (Node 20 membuat tes
