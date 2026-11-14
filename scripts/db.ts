@@ -29,6 +29,8 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import postgres from 'postgres';
 
+import { tolakBilaProduksi } from './jaga-produksi';
+
 const AKAR = process.cwd();
 const DIR_MIGRASI = path.join(AKAR, 'supabase', 'migrations');
 
@@ -96,6 +98,7 @@ async function main(): Promise<void> {
 
   try {
     if (perintah === 'reset') {
+      tolakBilaProduksi('db:reset', env);
       pastikanAman(conn);
       console.log('\n  db:reset — menghapus schema public dan membangun ulang dari nol\n');
       await sql.unsafe('DROP SCHEMA IF EXISTS public CASCADE');

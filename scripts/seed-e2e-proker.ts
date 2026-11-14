@@ -36,6 +36,7 @@ import path from 'node:path';
 import postgres from 'postgres';
 
 import { AKUN } from '../e2e/fixtures/akun';
+import { tolakBilaProduksi } from './jaga-produksi';
 
 const AKAR = path.resolve(import.meta.dirname, '..');
 const NL = '\n';
@@ -78,6 +79,8 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+
+  tolakBilaProduksi('seed:e2e-proker', env);
 
   const koneksi = env.DIRECT_URL ?? env.DATABASE_URL;
   if (!koneksi) {

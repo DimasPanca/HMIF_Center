@@ -22,6 +22,27 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
+## 0. Keadaan terbaru (2026-11-15) — baca ini dulu
+
+Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
+
+- **Database produksi berisi data aktual** sejak 2026-11-03 (data dummy dihapus atas permintaan
+  pemilik; backup JSON sebelum bersih di luar repo, `D:\Software\HMIF_Center\backup-db\`). Semua uji
+  yang menulis data berjalan ke proyek Supabase **"Testing"** lewat `npm run uji -- <perintah>`.
+  Skrip uji menolak target produksi. Cara pakai: `docs/ai/ENV_SETUP.md` § 9.
+- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada 5a50e43 (rombak desain v2,
+  Guide, Dhana, Lapor bug, login baru). Commit sesudahnya belum di-push sampai pemilik meminta.
+- **Pekerjaan berikutnya, berurutan:**
+  1. Fondasi visual sesuai `docs/ai/REFERENSI_DESAIN_V3.md` (disetujui 2026-11-15: shadcn di mana ada,
+     Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.
+  2. Fitur khusus enam departemen sesuai `docs/ai/FITUR_DEPARTEMEN.md` (keputusan pemilik; jangan
+     ditanyakan ulang). Urutan: Internal, Eksternal, Kaderisasi, Minat dan Bakat, Kominfo, RnD.
+- **Masih ditunggu dari pemilik:** password DB dan secret key proyek Testing di `.env.test`, file aset
+  Kominfo, contoh Word proposal sponsor/studi banding/company visit.
+- **Aturan yang tetap berlaku:** commit tanpa atribusi atau co-author AI; Node 22 (Node 20 membuat tes
+  gagal palsu); `npm run verify` hijau sebelum commit; dokumen produk beku tidak diubah; data pribadi
+  (aspirasi, data mahasiswa, bakat) tidak dikirim ke AI; Excel data mahasiswa tidak di-commit.
+
 ## 1. Keadaan per 2026-09-27
 
 Project berjalan **mode single-agent** (sebelumnya dua-lane data+ui). Konsolidasi
