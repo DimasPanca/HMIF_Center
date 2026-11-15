@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { Loader2Icon } from 'lucide-react';
 import { Slot } from 'radix-ui';
 
 import { cn } from '@/lib/utils';
@@ -108,7 +109,21 @@ function Button({
       disabled={disabled || loading}
       className={kelas}
     >
-      {loading ? <span aria-live="polite">Memproses…</span> : children}
+      {loading ? (
+        size === 'icon' || size === 'icon-sm' ? (
+          // Tombol ikon terlalu sempit untuk teks: putaran saja, teksnya untuk pembaca layar.
+          <>
+            <Loader2Icon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+            <span className="sr-only" aria-live="polite">
+              Memproses…
+            </span>
+          </>
+        ) : (
+          <span aria-live="polite">Memproses…</span>
+        )
+      ) : (
+        children
+      )}
     </button>
   );
 }

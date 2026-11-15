@@ -14,13 +14,14 @@
 
 import { can, type Permission, type RoleCode } from '@/lib/auth/permissions';
 
-export type SlugMenu = 'beranda' | 'proker' | 'acara' | 'formulir' | 'surat' | 'keuangan' | 'sekretariat' | 'departemen' | 'admin';
+export type SlugMenu = 'beranda' | 'proker' | 'acara' | 'formulir' | 'surat' | 'keuangan' | 'sekretariat' | 'departemen' | 'ruang' | 'admin';
 export type ModeMenu = 'penuh' | 'baca';
 export type BadgeMenu = 'proker' | 'surat' | 'nota';
 export type IkonMenu =
   | 'beranda' | 'proker' | 'tambah' | 'kalender' | 'gantt' | 'approval' | 'acara' | 'surat' | 'buat-surat' | 'massal'
   | 'arsip' | 'sk-aktif' | 'keuangan' | 'nota' | 'verifikasi' | 'sekretariat' | 'notulensi' | 'pengurus' | 'ruangan'
-  | 'departemen' | 'kanban' | 'kendala' | 'admin' | 'pengguna' | 'periode' | 'backup' | 'audit' | 'formulir' | 'template' | 'bug';
+  | 'departemen' | 'kanban' | 'kendala' | 'admin' | 'pengguna' | 'periode' | 'backup' | 'audit' | 'formulir' | 'template' | 'bug'
+  | 'ruang';
 
 export interface ItemMenu {
   label: string;
@@ -49,6 +50,9 @@ export interface FaktaMenu {
 }
 
 type Butir = ItemMenu & { syarat?: Permission | readonly Permission[] };
+
+/** Ruang Departemen yang sudah dibangun (FITUR_DEPARTEMEN.md); bertambah per departemen. */
+export const RUANG_SIAP = [{ kode: 'INT', label: 'Ruang Internal', href: '/ruang/internal' }] as const;
 interface RencanaGrup {
   slug: SlugMenu;
   label: string;
@@ -75,6 +79,9 @@ const MODE: Record<SlugMenu, (roles: readonly RoleCode[]) => ModeMenu | null> = 
   keuangan: (r) => akses(r, 'nota.read', ['nota.verify', 'nota.create']),
   sekretariat: (r) => akses(r, 'notulensi.read', ['notulensi.create', 'pengurus.create', 'ruangan.create']),
   departemen: (r) => akses(r, 'kanban.read', ['kanban.create', 'kendala.create']),
+  // Ruang Departemen (ADR-066): hak rinci diputuskan lib/departemen/akses.ts; menu hanya disusun
+  // untuk pengurus departemen yang ruangnya sudah ada, serta Ketua dan Wakil.
+  ruang: () => 'penuh',
   admin: (r) => akses(r, 'audit.read', ['user.create', 'backup.manage']),
 };
 
@@ -83,6 +90,9 @@ function rencana(peran: RoleCode, fakta: FaktaMenu): RencanaGrup[] {
   const dept = (bagian: 'kanban' | 'kendala' | 'gantt') => (kode ? `/departemen/${encodeURIComponent(kode)}/${bagian}` : `/departemen/${bagian === 'gantt' ? 'kanban' : bagian}`);
 
   const beranda: RencanaGrup = { slug: 'beranda', label: 'Beranda', href: '/', ikon: 'beranda', items: [] };
+  const ruangSaya = RUANG_SIAP.filter((r) => fakta.kodeDepartemen.includes(r.kode));
+  const ruangGrup = (daftar: readonly (typeof RUANG_SIAP)[number][]): RencanaGrup[] =>
+    daftar.length ? [{ slug: 'ruang', label: 'Ruang Departemen', href: daftar[0]!.href, ikon: 'ruang', items: daftar.map((r) => ({ label: r.label, href: r.href, ikon: 'ruang' as const })) }] : [];
   const acara: RencanaGrup = { slug: 'acara', label: 'Acara Besar', href: '/acara', ikon: 'acara', items: [] };
   const I = {
     daftarProker: { label: 'Daftar Proker', href: '/proker', ikon: 'proker', syarat: 'proker.read' },
@@ -131,6 +141,7 @@ function rencana(peran: RoleCode, fakta: FaktaMenu): RencanaGrup[] {
         formSaja,
         surat([I.approvalSurat, I.arsip, I.skAktif]),
         { slug: 'departemen', label: 'Departemen', href: '/departemen/kanban', ikon: 'departemen', items: [I.kanban, I.kendala] },
+        ...ruangGrup(RUANG_SIAP),
         sekretariat([I.notulensi]),
       ];
     case 'SEKUM':
@@ -154,6 +165,7 @@ function rencana(peran: RoleCode, fakta: FaktaMenu): RencanaGrup[] {
       return [
         beranda,
         { slug: 'departemen', label: 'Departemen Saya', href: dept('kanban'), ikon: 'departemen', items: [I.kanban, I.kendala, I.ganttDept] },
+        ...ruangGrup(ruangSaya),
         proker([I.daftarProker, I.buatProker, I.kalender]),
         acara,
         ...(fakta.panitia ? [formSaja] : []),
@@ -164,6 +176,7 @@ function rencana(peran: RoleCode, fakta: FaktaMenu): RencanaGrup[] {
       return [
         beranda,
         { slug: 'departemen', label: 'Departemen Saya', href: dept('kanban'), ikon: 'departemen', items: [{ ...I.kanban, label: 'Tugas Saya' }, I.kendala] },
+        ...ruangGrup(ruangSaya),
         { ...acara, label: 'Acara Saya', items: fakta.panitia ? [{ label: 'Acara Saya', href: '/acara', ikon: 'acara' }, I.uploadNota] : [] },
         ...(fakta.panitia ? [formSaja] : []),
         surat([I.skAktif]),
@@ -223,6 +236,7 @@ const AWALAN_GRUP: Record<SlugMenu, readonly string[]> = {
   keuangan: ['/keuangan'],
   sekretariat: ['/sekretariat'],
   departemen: ['/departemen'],
+  ruang: ['/ruang'],
   admin: ['/admin'],
 };
 

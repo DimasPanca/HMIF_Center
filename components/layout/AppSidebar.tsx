@@ -28,6 +28,7 @@ import {
   Inbox,
   KanbanSquare,
   LayoutDashboard,
+  LayoutGrid,
   LayoutTemplate,
   ListChecks,
   LogOut,
@@ -133,6 +134,7 @@ const IKON: Record<IkonMenu, ComponentType<LucideProps>> = {
   formulir: ClipboardList,
   template: LayoutTemplate,
   bug: Bug,
+  ruang: LayoutGrid,
 };
 
 /**
