@@ -37,21 +37,26 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
      Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.
   2. Fitur khusus enam departemen sesuai `docs/ai/FITUR_DEPARTEMEN.md` (keputusan pemilik; jangan
      ditanyakan ulang). Urutan: Internal, Eksternal, Kaderisasi, Minat dan Bakat, Kominfo, RnD.
-- **Progres fondasi visual (2026-11-15, terhenti karena batas pemakaian):**
-  - Selesai: ADR-065, empat paket (`recharts`, `@dnd-kit/modifiers`, `react-day-picker`, `date-fns`),
-    komponen shadcn di `components/ui/` (sidebar, separator, sheet, breadcrumb, dropdown-menu, tabs,
-    toggle, toggle-group, scroll-area, popover, kbd, spinner, empty, item, chart, calendar,
-    collapsible, progress), dan `Button` dengan `size`, varian `outline`, dan `asChild`.
-  - **Belum:** komponen itu belum dipakai di halaman mana pun. Langkah berikutnya: tulis
-    `components/layout/AppSidebar.tsx` dan `SiteHeader.tsx` di atas `components/ui/sidebar.tsx`, ganti
-    `components/layout/Sidebar.tsx` + `Header.tsx`, baca cookie `sidebar_state` di
-    `app/(dashboard)/layout.tsx`, ubah `top-[52px]` (AcaraHeader, EditorForm) ke tinggi header baru,
-    lalu Beranda `dashboard-01`. Rancangan: menu peran sebagai grup berlabel, baris "Buat baru" +
-    kotak masuk persetujuan, Bantuan + Dhana di bawah, menu pengguna (profil, tema, keluar) di kaki
-    sidebar. Kontrak test id ada di ADR-065. `e2e/login.spec.ts` baris 145 perlu ikut diubah bila
-    menu keluar tidak lagi `<details>`.
-  - Pratinjau lokal: `.claude/launch.json` di folder induk (`D:\Software\HMIF_Center`), harness tanpa
-    login di `/qa/sidebar?role=KETUA`.
+- **Progres desain v3 (2026-11-15), semua sudah di-commit lokal:**
+  - Kerangka  untuk semua halaman: , ,
+     di atas . Test id lama dipertahankan (ADR-065).
+  - Beranda baru: kartu ringkasan per peran (), grafik aktivitas, daftar
+    kerja bertab, strip kendala kritis. Harness tanpa login: , ,
+    , dan .
+  - Primitif: StatusPill outline berikon, kartu dan dialog bersudut 12 px, tombol dan kolom isian 8 px,
+    token  (garis kolom isian lebih lembut, tetap 3:1 dan diaudit ),
+    .
+  - Sudah dicek: 14 halaman asli sebagai Kadept di 1440 px (tanpa luapan, breadcrumb benar); Beranda di
+    1440/768/390 px, terang dan gelap.
+  - **Belum:** pola per halaman di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
+    verifikasi nota dua panel, tampilan Gantt dari snippet, kalender tanggal-jam peminjaman ruangan, peek
+    Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
+    () supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
+- **Progres fitur departemen:** baru logika murni di  (validator sumber + aturan mentoring H-15
+  + pengurai tempelan wisudawan), 50 tes. Belum ada tabel, API, atau halaman: semuanya menunggu DB uji.
+- **Catatan:**  memuat tes yang menyentuh DB dan storage sungguhan
+  (, , ). Itu
+  sudah begitu sejak awal; kadang gagal karena jaringan dan lulus saat diulang.
 - **Masih ditunggu dari pemilik:** password DB dan secret key proyek Testing di `.env.test`, file aset
   Kominfo, contoh Word proposal sponsor/studi banding/company visit.
 - **Aturan yang tetap berlaku:** commit tanpa atribusi atau co-author AI; Node 22 (Node 20 membuat tes
