@@ -180,9 +180,10 @@ BEGIN
   FROM pg_trigger t
   JOIN pg_proc p ON p.oid = t.tgfoid
   WHERE p.proname = 'fn_audit' AND NOT t.tgisinternal;
-  -- 12 sesuai §14.1, ditambah form & form_template (migrasi 052) dan laporan_bug (054).
-  ASSERT v_jumlah = 15,
-    format('Terpasang %s trigger fn_audit, seharusnya 15 (12 sesuai §14.1 + 052 form, form_template + 054 laporan_bug)', v_jumlah);
+  -- 12 sesuai §14.1, + form & form_template (052), laporan_bug (054), evaluasi_rapat, lomba,
+  -- wisudawan (055). aspirasi (055) sengaja tidak diaudit fn_audit (ADR-066).
+  ASSERT v_jumlah = 18,
+    format('Terpasang %s trigger fn_audit, seharusnya 18 (12 sesuai §14.1 + 052, 054, 055)', v_jumlah);
 
   RAISE NOTICE 'OK 014c_audit_fn - cron tanpa konteks tercatat, konteks kosong tidak menjatuhkan mutasi, audit tetap append-only';
 END $$;
