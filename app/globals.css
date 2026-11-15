@@ -171,7 +171,8 @@
   --gantt-hari-h: #FFFFFF;
   --gantt-hari-h-ring: rgba(255, 255, 255, 0.9);
   --gantt-connector: rgba(17, 28, 68, 0.25);
-  --gantt-bar-opacity: 0.85;
+  /* Desain v3 (snippet pemilik): batang = jalur warna lembut, progres = isian pekat. */
+  --gantt-bar-opacity: 0.26;
   --gantt-progress-opacity: 1;
 
   /* Alias kompatibilitas untuk pemakai token scaffold sebelum T-073. */
@@ -344,7 +345,7 @@
   }
 
   .hmif-gantt-bar:hover .hmif-gantt-bar-body {
-    opacity: 1;
+    opacity: 0.4;
   }
 
   .hmif-gantt-bar:hover .hmif-gantt-bar-focus {

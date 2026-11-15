@@ -157,6 +157,18 @@ function TaskBar({
         opacity="var(--gantt-bar-opacity)"
         rx={radius}
       />
+      {/* Garis tepi tipis supaya jalur lembut tetap terbaca di latar terang maupun gelap. */}
+      <rect
+        {...rect}
+        data-layer="track-outline"
+        fill="none"
+        pointerEvents="none"
+        rx={radius}
+        stroke={task.color}
+        strokeOpacity={0.55}
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
       <rect
         clipPath={`url(#${clipId})`}
         data-layer="progress"
