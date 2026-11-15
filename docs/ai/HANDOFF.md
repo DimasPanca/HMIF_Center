@@ -53,13 +53,23 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Belum:** pola per halaman lain di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
     verifikasi nota dua panel, peek Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
     (`seed:demo`) supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
-- **Progres fitur departemen:** baru logika murni di `lib/radar/` (validator sumber + aturan mentoring H-15
-  + pengurai tempelan wisudawan), 50 tes. Belum ada tabel, API, atau halaman: semuanya menunggu DB uji.
+- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 55 migrasi, `db:test` 38/38.
+  Server dev ke DB uji: `NEXT_DIST_DIR=.next-uji npm run uji -- npx next dev -p 3100` (Next menambah
+  `.next-uji/types` ke `tsconfig.json`; kembalikan dengan `git checkout -- tsconfig.json`). Akun uji Internal
+  di DB uji: `e2e-int-kadept@uji.test`, `e2e-int-anggota@uji.test` (password sama dengan akun e2e lain).
+- **Progres fitur departemen:**
+  - **Internal selesai** (ADR-066, migrasi 055): `/ruang/internal` (aspirasi, evaluasi rapat, info lomba +
+    ekspor Excel, wisudawan) dan form publik `/aspirasi`. Diuji ujung-ke-ujung di DB uji.
+  - **Sebelum Internal dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055 ke produksi,
+    (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi menolak.
+  - Berikutnya: Eksternal, Kaderisasi (termasuk tabel mahasiswa + impor Excel; lalu cocokkan wisudawan
+    dengan `cocokkanWisudawan`), Minat dan Bakat (tabel `lomba` jenis NON_AKADEMIK sudah ada), Kominfo, RnD.
+    Logika pendukung di `lib/radar/`.
 - **Catatan:** `npm run verify` memuat tes yang menyentuh DB dan storage sungguhan
   (`lib/db/__tests__/audit-context`, `lib/auth/__tests__/session`, `lib/storage/__tests__/adapter`). Itu
   sudah begitu sejak awal; kadang gagal karena jaringan dan lulus saat diulang.
-- **Masih ditunggu dari pemilik:** password DB dan secret key proyek Testing di `.env.test`, file aset
-  Kominfo, contoh Word proposal sponsor/studi banding/company visit.
+- **Masih ditunggu dari pemilik:** file aset Kominfo, contoh Word proposal sponsor/studi banding/company
+  visit.
 - **Aturan yang tetap berlaku:** commit tanpa atribusi atau co-author AI; Node 22 (Node 20 membuat tes
   gagal palsu); `npm run verify` hijau sebelum commit; dokumen produk beku tidak diubah; data pribadi
   (aspirasi, data mahasiswa, bakat) tidak dikirim ke AI; Excel data mahasiswa tidak di-commit.
