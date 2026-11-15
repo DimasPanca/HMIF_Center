@@ -48,9 +48,10 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
     `components/layout/PageHeader.tsx`.
   - Sudah dicek: 14 halaman asli sebagai Kadept di 1440 px (tanpa luapan, breadcrumb benar); Beranda di
     1440/768/390 px, terang dan gelap.
-  - **Belum:** pola per halaman di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
-    verifikasi nota dua panel, tampilan Gantt dari snippet, kalender tanggal-jam peminjaman ruangan, peek
-    Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
+  - Gantt bergaya snippet pemilik (jalur lembut, progres pekat, pil "Hari ini") dan pemilih tanggal-jam
+    di form peminjaman ruangan (harness `/qa/gantt`, `/qa/ruangan`).
+  - **Belum:** pola per halaman lain di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
+    verifikasi nota dua panel, peek Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
     (`seed:demo`) supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
 - **Progres fitur departemen:** baru logika murni di `lib/radar/` (validator sumber + aturan mentoring H-15
   + pengurai tempelan wisudawan), 50 tes. Belum ada tabel, API, atau halaman: semuanya menunggu DB uji.
