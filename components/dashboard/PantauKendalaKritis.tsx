@@ -57,13 +57,31 @@ export function PantauKendalaKritis({
       channel = k
         .channel(kanalKendalaKritis(periodeId))
         // INSERT/UPDATE yang (kini) Kritis: filter pada baris baru.
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'kendala', filter: 'prioritas=eq.KRITIS' }, segarkan)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'kendala', filter: `periode_id=eq.${periodeId}` }, (p) => {
-          const baru = p.new as { prioritas?: string };
-          const lama = p.old as { prioritas?: string };
-          // Tanpa REPLICA IDENTITY FULL `old` hanya memuat PK; refresh bila ragu.
-          if (baru.prioritas === 'KRITIS' || lama.prioritas === undefined || lama.prioritas === 'KRITIS') segarkan();
-        })
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'kendala', filter: 'prioritas=eq.KRITIS' },
+          segarkan,
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'kendala',
+            filter: `periode_id=eq.${periodeId}`,
+          },
+          (p) => {
+            const baru = p.new as { prioritas?: string };
+            const lama = p.old as { prioritas?: string };
+            // Tanpa REPLICA IDENTITY FULL `old` hanya memuat PK; refresh bila ragu.
+            if (
+              baru.prioritas === 'KRITIS' ||
+              lama.prioritas === undefined ||
+              lama.prioritas === 'KRITIS'
+            )
+              segarkan();
+          },
+        )
         .subscribe();
     };
 

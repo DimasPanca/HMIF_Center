@@ -26,11 +26,11 @@ Blok itu membutuhkan paket yang belum ada di SYSTEM_DESIGN §2, sehingga perlu A
 | Paket | Versi | Dipakai untuk |
 | --- | --- | --- |
 | `recharts` | 3.8.0 (versi registry shadcn) | shadcn Chart: grafik tren di Beranda |
-| `@dnd-kit/modifiers` | sejalan `@dnd-kit/core` 6 | Seret baris di tabel kerja Beranda |
 | `react-day-picker` | 10 | shadcn Calendar: pemilih tanggal dan jam peminjaman ruangan |
 | `date-fns` | 4 | Dibutuhkan shadcn Calendar |
 
-**Tidak ditambah:** `vaul` (Drawer) diganti Sheet berbasis `radix-ui` yang sudah terpasang; `sonner` dan
+**Tidak ditambah:** `@dnd-kit/modifiers` (seret baris pada `DataTable` asli): daftar kerja Beranda diurutkan
+server menurut urgensi, jadi menyeret baris tidak punya arti dan tidak dibuat; `vaul` (Drawer) diganti Sheet berbasis `radix-ui` yang sudah terpasang; `sonner` dan
 `next-themes` diganti toast dan pengaturan tema yang sudah ada; `@tabler/icons-react` diganti
 `lucide-react`. Komponen Gantt pada snippet pemilik bukan komponen resmi shadcn, jadi tampilannya dibuat
 ulang di atas Gantt yang ada tanpa paket baru.

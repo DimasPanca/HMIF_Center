@@ -77,6 +77,49 @@ export function panelUntukPeran(peran: readonly RoleCode[]): PanelDashboardKey[]
   return URUTAN_PANEL.filter((panel) => hasil.has(panel));
 }
 
+// ---------------------------------------------------------------------------
+// Beranda v3 (ADR-065): kartu ringkasan, grafik aktivitas, dan daftar kerja
+// ---------------------------------------------------------------------------
+
+export type NadaRingkasan = 'netral' | 'baik' | 'perhatian' | 'bahaya';
+
+/** Satu kartu ringkasan (`SectionCards` pada blok dashboard-01). Semua angka dari database. */
+export interface RingkasanBeranda {
+  kunci: string;
+  label: string;
+  nilai: number | string;
+  format: FormatNilaiDashboard | 'teks';
+  /** Lencana kecil di pojok kartu: keadaan saat ini, bukan tren karangan. */
+  lencana?: { teks: string; nada: NadaRingkasan };
+  /** Baris tebal di kaki kartu. */
+  sorotan: string;
+  /** Baris redup di bawahnya. */
+  keterangan: string;
+  href?: string;
+}
+
+/** Jumlah perubahan data per hari (zona Jakarta), 90 hari terakhir. */
+export interface TitikAktivitas {
+  tanggal: string;
+  semua: number;
+  saya: number;
+}
+
+/** Kartu yang isinya sudah diwakili kartu ringkasan, jadi tidak diulang sebagai tab daftar kerja. */
+export const KARTU_ANGKA: ReadonlySet<string> = new Set([
+  'keuangan-ringkas',
+  'nomor-surat-terakhir',
+  'kanban-ringkas',
+  'lpj-progres',
+  'statistik-kepatuhan',
+  'sistem-kesehatan',
+  'statistik-user',
+  'backup-terakhir',
+]);
+
+/** Kendala kritis tampil sebagai strip tetap di atas (selalu terlihat), bukan tab. */
+export const KUNCI_KENDALA_KRITIS = 'kendala-kritis';
+
 /** Membagi kartu multi-role ke panel pertama yang memilikinya. */
 export function alokasiKartu(panel: readonly PanelDashboardKey[]) {
   const sudah = new Set<string>();

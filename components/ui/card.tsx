@@ -13,7 +13,7 @@ function Card({ className, interactive = false, ...props }: CardProps) {
       data-slot="card"
       data-interactive={interactive ? '' : undefined}
       className={cn(
-        'rounded-md border border-default bg-panel p-4 text-primary shadow-none',
+        'rounded-xl border border-default bg-panel p-4 text-primary shadow-none',
         interactive &&
           'transition-[border-color] duration-fast ease-out hover:border-strong focus-within:border-strong motion-reduce:transition-none',
         className,
