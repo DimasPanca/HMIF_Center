@@ -33,12 +33,12 @@ function EmptyState({
     >
       <span
         aria-hidden="true"
-        className="flex size-10 items-center justify-center text-tertiary [&_svg]:size-10 [&_svg]:stroke-[1.5]"
+        className="flex size-10 items-center justify-center rounded-lg bg-muted text-secondary [&_svg]:size-5 [&_svg]:stroke-[1.75]"
       >
         {icon}
       </span>
       <div className="mt-4 max-w-md">
-        <h3 className="text-[16px] leading-6 font-semibold text-primary">{title}</h3>
+        <h3 className="text-[15px] leading-6 font-semibold text-primary">{title}</h3>
         <p className="mt-1 text-[13px] leading-[18px] text-secondary">{description}</p>
       </div>
       <div className="mt-4 flex max-w-full justify-center">{primaryAction}</div>

@@ -12,7 +12,7 @@ const buttonVariants = cva(
         primary:
           'border-transparent bg-[var(--primary)] text-[var(--primary-text)] hover:bg-[var(--primary-hover)] active:bg-[var(--primary-active)] disabled:hover:bg-[var(--primary)] dark:text-inverse',
         secondary:
-          'border-[var(--text-tertiary)] bg-panel text-primary hover:bg-subtle active:bg-muted disabled:hover:bg-panel',
+          'border-[var(--border-control)] bg-panel text-primary hover:bg-subtle active:bg-muted disabled:hover:bg-panel',
         // Garis tipis seperti tombol `outline` shadcn: untuk kendali pelengkap (filter, tampilan,
         // ikon di samping aksi utama) yang tidak boleh sekuat tombol sekunder.
         outline:

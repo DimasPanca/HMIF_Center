@@ -91,7 +91,7 @@ export function LaporBug({ laporan }: { laporan: LaporanBug[] }) {
     <div className="mx-auto grid max-w-[64rem] gap-8 px-4 pt-6 pb-24 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="lapor-judul" className="space-y-4">
         <div>
-          <h1 id="lapor-judul" className="text-[28px] leading-9 font-semibold text-primary">
+          <h1 id="lapor-judul" className="text-[24px] leading-8 font-semibold text-primary">
             Lapor bug
           </h1>
           <p className="mt-1 text-[15px] text-secondary">Ada yang tidak berjalan semestinya? Ceritakan, Admin akan menindaklanjutinya.</p>

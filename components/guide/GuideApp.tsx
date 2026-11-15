@@ -95,7 +95,7 @@ export function GuideApp({
     <div className="mx-auto max-w-[76rem] px-4 pt-6 pb-24 sm:px-6">
       <header className="mb-6 space-y-4">
         <div>
-          <h1 className="text-[28px] leading-9 font-semibold text-primary">Guide</h1>
+          <h1 className="text-[24px] leading-8 font-semibold text-primary">Guide</h1>
           <p className="mt-1 max-w-2xl text-[15px] text-secondary">
             Panduan lengkap HMIF Center: mekanisme, tata cara, dan menu setiap peran. Cari apa saja, atau tanya Dhana di pojok kiri bawah.
           </p>
