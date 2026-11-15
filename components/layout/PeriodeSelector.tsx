@@ -2,8 +2,13 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-import type { PilihanPeriode } from '@/components/layout/Sidebar';
 import { Select } from '@/components/ui/select';
+
+export interface PilihanPeriode {
+  id: string;
+  nama: string;
+  status: 'AKTIF' | 'ARSIP' | 'PERSIAPAN';
+}
 
 interface PeriodeSelectorProps {
   periode: PilihanPeriode[];
@@ -35,7 +40,7 @@ export function PeriodeSelector({ periode, periodeAktifId }: PeriodeSelectorProp
         placeholder={null}
         value={pilihan}
         onChange={(event) => pilih(event.target.value)}
-        className="text-[12px]"
+        className="h-8 rounded-md text-[13px]"
       >
         {periode.map((item) => (
           <option key={item.id} value={item.id}>

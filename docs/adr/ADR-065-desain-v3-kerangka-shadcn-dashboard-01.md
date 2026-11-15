@@ -52,8 +52,12 @@ Penyesuaian yang disengaja pada `sidebar`:
   dari DOM, dan pergantian desktop/HP lewat JavaScript berkedip saat halaman dimuat. Jadi lebar layar
   diputuskan CSS; di HP sidebar digeser masuk dari kiri.
 - **`SidebarInset` adalah `div`,** karena setiap halaman sudah merender `<main>` sendiri.
-- Keadaan lipat tetap disimpan di `localStorage` kunci `hmif-sidebar-collapsed` (bukan cookie), supaya
-  pilihan pengguna yang sudah ada tidak hilang.
+- Keadaan lipat disimpan di cookie `sidebar_state` dan dibaca layout server, supaya sidebar tidak
+  berkedip dari terbuka ke terlipat setiap halaman dimuat.
+- Ctrl/Cmd+B melipat sidebar, kecuali saat fokus ada di kolom isian (editor notulensi memakainya untuk
+  huruf tebal).
+- Menu akun (profil, keluar) pindah dari header ke kaki sidebar seperti `NavUser` di `dashboard-01`.
+  `e2e/login.spec.ts` ikut disesuaikan: menu dibuka lewat `menu-pengguna`, bukan `<details>`.
 
 ### 3. Kerangka `dashboard-01` untuk semua halaman dashboard
 

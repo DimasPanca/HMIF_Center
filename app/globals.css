@@ -376,6 +376,15 @@
   }
 }
 
+/* ADR-065: halaman kini berada di dalam panel isi (SidebarInset) yang sudah setinggi layar.
+ * `min-h-dvh` lama di `<main>` akan membuat setiap halaman bisa digulir setinggi header. */
+[data-slot="isi-halaman"] main {
+  min-height: 0;
+}
+[data-slot="isi-halaman"] > main {
+  flex: 1 1 auto;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;

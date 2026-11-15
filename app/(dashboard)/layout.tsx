@@ -1,6 +1,7 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { Sidebar, type JumlahApproval } from '@/components/layout/Sidebar';
+import { AppShell, type JumlahApproval } from '@/components/layout/AppShell';
 import { konteksSaatIni, type Konteks } from '@/lib/auth/guard';
 import { can } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
@@ -60,10 +61,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
   const k = konteks as Konteks & { periodeId: string };
 
-  const [semuaPeriode, jumlahApproval, fakta] = await Promise.all([daftarPeriode(), hitungApproval(k), faktaMenu(k)]);
+  const [semuaPeriode, jumlahApproval, fakta, kuki] = await Promise.all([daftarPeriode(), hitungApproval(k), faktaMenu(k), cookies()]);
 
   return (
-    <Sidebar
+    <AppShell
+      defaultOpen={kuki.get('sidebar_state')?.value !== 'false'}
       email={konteks.sesi.email}
       fakta={fakta}
       jumlahApproval={jumlahApproval}
@@ -73,6 +75,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
       roles={konteks.roles}
     >
       {children}
-    </Sidebar>
+    </AppShell>
   );
 }

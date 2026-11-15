@@ -61,7 +61,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(function T
         id={textareaId}
         data-slot="textarea"
         className={cn(
-          'min-h-[88px] w-full min-w-0 resize-y rounded-sm border border-[var(--text-tertiary)] bg-[var(--bg-panel)] p-3 text-[14px] leading-5 text-[var(--text-primary)] tabular-nums outline-none',
+          'min-h-[88px] w-full min-w-0 resize-y rounded-md border border-[var(--text-tertiary)] bg-[var(--bg-panel)] p-3 text-[14px] leading-5 text-[var(--text-primary)] tabular-nums outline-none',
           'placeholder:text-[var(--text-secondary)] hover:border-[var(--text-secondary)] active:border-[var(--border-focus)]',
           'focus-visible:border-[var(--border-focus)] focus-visible:ring-3 focus-visible:ring-[var(--border-focus)]',
           'aria-[invalid=true]:border-[var(--danger)] focus-visible:aria-[invalid=true]:border-[var(--danger)]',

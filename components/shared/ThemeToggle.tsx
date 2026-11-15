@@ -28,7 +28,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      className="inline-flex size-[34px] items-center justify-center rounded-sm border border-default bg-panel text-secondary transition-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="inline-flex size-10 shrink-0 items-center justify-center rounded-md text-secondary transition-none hover:bg-muted hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 md:size-8"
       aria-label={label}
       title={label}
       onClick={handleToggle}

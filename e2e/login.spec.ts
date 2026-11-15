@@ -141,8 +141,10 @@ test.describe('login berhasil', () => {
     await isiDanKirim(page, AKUN.aktif.email, PASSWORD_UJI);
     await expect(page.getByTestId('app-shell')).toBeVisible({ timeout: 10_000 });
 
-    // Tombol keluar ada di dalam menu pengguna (<details>, T-051) — buka dulu.
-    await page.locator('details:has([data-testid="logout-submit"]) > summary').click();
+    // Tombol keluar ada di menu akun di kaki sidebar (ADR-065). Di HP sidebar berupa laci: buka dulu.
+    const bukaNavigasi = page.getByRole('button', { name: /buka navigasi/i });
+    if (await bukaNavigasi.isVisible()) await bukaNavigasi.click();
+    await page.getByTestId('menu-pengguna').click();
     await page.getByTestId('logout-submit').click();
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
 
