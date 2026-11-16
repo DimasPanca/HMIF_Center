@@ -125,6 +125,9 @@ export const keys = {
 
   // --- Berkas jawaban formulir (ADR-038) — PRIVAT, bukan di PREFIX_PUBLIK ---
   /** Lampiran tangkapan layar laporan bug (ADR-060) — privat, hanya pelapor & Admin. */
+  /** Arsip proposal Departemen Eksternal (ADR-067). Privat. */
+  arsipProposal: (arsipId: string, ekstensi: 'pdf' | 'docx'): string =>
+    `arsip-proposal/${aman(arsipId, 'arsipId')}.${ekstensi}`,
   laporanBug: (laporanId: string, ekstensi: EkstensiGambar): string => `laporan-bug/${aman(laporanId, 'laporanId')}.${ekstensi}`,
   formBerkas: (formId: string, responsId: string, berkasId: string, ekstensi: 'jpg' | 'png' | 'webp' | 'pdf'): string =>
     `form/${aman(formId, 'formId')}/${aman(responsId, 'responsId')}/${aman(berkasId, 'berkasId')}.${ekstensi}`,
