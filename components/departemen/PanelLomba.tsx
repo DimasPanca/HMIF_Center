@@ -105,7 +105,9 @@ function FormLomba({
   const id = useId();
   const sunting = awal && awal !== 'baru' ? awal : null;
   const [nilai, setNilai] = useState(() =>
-    sunting ? { ...KOSONG, ...sunting, tenggat: sunting.tenggat ?? '' } : KOSONG,
+    sunting
+      ? { ...KOSONG, ...sunting, tenggat: sunting.tenggat ?? '' }
+      : { ...KOSONG, kategori: jenis === 'NON_AKADEMIK' ? 'Regional' : KOSONG.kategori },
   );
   const [proses, setProses] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
@@ -157,7 +159,10 @@ function FormLomba({
             <div className="sm:col-span-2">
               {kolom('nama', 'Nama kegiatan', {
                 maxLength: 300,
-                placeholder: 'Mis. Data Slayer 4.0 — Machine Learning Competition',
+                placeholder:
+                  jenis === 'NON_AKADEMIK'
+                    ? 'Mis. Turnamen Futsal Mahasiswa se-Banten 2026'
+                    : 'Mis. Data Slayer 4.0 — Machine Learning Competition',
               })}
             </div>
             <div className="grid gap-1.5">
@@ -175,7 +180,8 @@ function FormLomba({
             </div>
             {kolom('bidang', 'Bidang', {
               maxLength: 200,
-              placeholder: 'Mis. Machine Learning / AI',
+              placeholder:
+                jenis === 'NON_AKADEMIK' ? 'Mis. Olahraga / Futsal' : 'Mis. Machine Learning / AI',
             })}
             {kolom('penyelenggara', 'Penyelenggara', { maxLength: 300 })}
             {kolom('tautan', 'Link pendaftaran', {
@@ -342,7 +348,10 @@ export function PanelLomba({
           </EmptyHeader>
         </Empty>
       ) : (
-        <div data-kartu-hp className="relative overflow-x-auto rounded-xl border border-default bg-panel">
+        <div
+          data-kartu-hp
+          className="relative overflow-x-auto rounded-xl border border-default bg-panel"
+        >
           <table
             className="w-full min-w-[980px] border-collapse text-[13px]"
             data-testid="lomba-tabel"

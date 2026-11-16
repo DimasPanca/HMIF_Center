@@ -93,6 +93,7 @@ export const RUANG_SIAP = [
   { kode: 'INT', label: 'Ruang Internal', href: '/ruang/internal' },
   { kode: 'EKS', label: 'Ruang Eksternal', href: '/ruang/eksternal' },
   { kode: 'KAD', label: 'Ruang Kaderisasi', href: '/ruang/kaderisasi' },
+  { kode: 'MIKAT', label: 'Ruang Minat dan Bakat', href: '/ruang/minat-bakat' },
 ] as const;
 interface RencanaGrup {
   slug: SlugMenu;

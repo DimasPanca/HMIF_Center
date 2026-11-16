@@ -69,6 +69,9 @@ const RUTE_PUBLIK = [
   // adalah validasi server, pembatas laju per hash IP, dan perangkap bot.
   '/aspirasi',
   '/api/aspirasi',
+  // Pendataan bakat (ADR-069): form publik tanpa akun, disebar per angkatan.
+  '/bakat',
+  '/api/bakat',
 ];
 
 /**
