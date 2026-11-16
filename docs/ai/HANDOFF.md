@@ -60,9 +60,12 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
 - **Progres fitur departemen:**
   - **Internal selesai** (ADR-066, migrasi 055): `/ruang/internal` (aspirasi, evaluasi rapat, info lomba +
     ekspor Excel, wisudawan) dan form publik `/aspirasi`. Diuji ujung-ke-ujung di DB uji.
-  - **Sebelum Internal dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055 ke produksi,
+  - **Eksternal selesai** (ADR-067, migrasi 056): `/ruang/eksternal` (perusahaan + bukti kampus tervalidasi,
+    rekomendasi sponsor wajib bukti, arsip proposal, kerangka generator proposal). Akun uji di DB uji:
+    `e2e-eks-kadept@uji.test`, `e2e-eks-anggota@uji.test`. DB uji kini punya bucket `private` dan `public`.
+  - **Sebelum Internal dan Eksternal dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055 dan 056 ke produksi,
     (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi menolak.
-  - Berikutnya: Eksternal, Kaderisasi (termasuk tabel mahasiswa + impor Excel; lalu cocokkan wisudawan
+  - Berikutnya: Kaderisasi (termasuk tabel mahasiswa + impor Excel; lalu cocokkan wisudawan
     dengan `cocokkanWisudawan`), Minat dan Bakat (tabel `lomba` jenis NON_AKADEMIK sudah ada), Kominfo, RnD.
     Logika pendukung di `lib/radar/`.
 - **Catatan:** `npm run verify` memuat tes yang menyentuh DB dan storage sungguhan
