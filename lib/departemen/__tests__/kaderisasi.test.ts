@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/db/client', () => ({ db: {} }));
 vi.mock('@/lib/storage', () => ({ storage: {} }));
 
-const { uraiRss } = await import('../kaderisasi/isu');
+const { uraiRss } = await import('@/lib/radar/rss');
 const { uraiLembar } = await import('../kaderisasi/mahasiswa');
 
 describe('uraiRss', () => {

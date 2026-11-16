@@ -12,13 +12,15 @@ import type { Konteks } from '@/lib/auth/guard';
 import { db } from '@/lib/db/client';
 import type { TxKlien } from '@/lib/db/with-audit-context';
 
+import { gabungUmpan, type BeritaRss, type SumberRss, type UmpanRss } from '@/lib/radar/rss';
+
 import { anggotaDept, bacaRuang } from '../akses';
 import { subjekDari, type Hasil } from '../konteks';
 
 if (typeof window !== 'undefined')
   throw new Error('lib/departemen/kaderisasi/isu.ts adalah modul server-only.');
 
-export const SUMBER_ISU = [
+export const SUMBER_ISU: readonly SumberRss[] = [
   { kode: 'antara', nama: 'Antara', url: 'https://www.antaranews.com/rss/terkini.xml' },
   {
     kode: 'antara-politik',
@@ -29,122 +31,15 @@ export const SUMBER_ISU = [
   { kode: 'tempo', nama: 'Tempo', url: 'https://rss.tempo.co/nasional' },
   { kode: 'detik', nama: 'detikNews', url: 'https://news.detik.com/berita/rss' },
   { kode: 'republika', nama: 'Republika', url: 'https://www.republika.co.id/rss' },
-] as const;
+];
 
-export interface BeritaIsu {
-  judul: string;
-  tautan: string;
-  sumber: string;
-  terbit: string | null;
-  cuplikan: string;
-}
-
-const ENTITAS: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-};
-
-function bersihkan(teks: string): string {
-  return teks
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
-    .replace(/&([a-z]+);/gi, (m, n: string) => ENTITAS[n.toLowerCase()] ?? m)
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-const ambilTag = (blok: string, tag: string) =>
-  blok.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i'))?.[1] ?? '';
-
-/** Pengurai RSS 2.0 minimal: <item> berisi title, link, pubDate, description. Murni, diuji unit. */
-export function uraiRss(xml: string, sumber: string): BeritaIsu[] {
-  const hasil: BeritaIsu[] = [];
-  for (const m of xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)) {
-    const blok = m[1] ?? '';
-    const judul = bersihkan(ambilTag(blok, 'title'));
-    const tautan = bersihkan(ambilTag(blok, 'link')) || bersihkan(ambilTag(blok, 'guid'));
-    if (!judul || !/^https?:\/\//i.test(tautan)) continue;
-    const tgl = new Date(bersihkan(ambilTag(blok, 'pubDate')));
-    const cuplikan = bersihkan(ambilTag(blok, 'description'));
-    hasil.push({
-      judul: judul.slice(0, 500),
-      tautan: tautan.slice(0, 1000),
-      sumber,
-      terbit: Number.isNaN(tgl.getTime()) ? null : tgl.toISOString(),
-      cuplikan: cuplikan.length > 280 ? `${cuplikan.slice(0, 277)}…` : cuplikan,
-    });
-  }
-  return hasil;
-}
-
-/** Dekode sesuai charset di header atau prolog XML (Tempo memakai ISO-8859-15). */
-function dekode(isi: ArrayBuffer, contentType: string | null): string {
-  const awal = new TextDecoder('latin1').decode(isi.slice(0, 200));
-  const charset =
-    contentType?.match(/charset=([\w-]+)/i)?.[1] ?? awal.match(/encoding=["']([\w-]+)["']/i)?.[1];
-  try {
-    return new TextDecoder(charset ?? 'utf-8').decode(isi);
-  } catch {
-    return new TextDecoder('utf-8').decode(isi);
-  }
-}
-
-const CACHE_MS = 30 * 60 * 1000;
-const cache = new Map<string, { kapan: number; data: BeritaIsu[] }>();
-
-async function ambilSumber(s: (typeof SUMBER_ISU)[number]): Promise<BeritaIsu[]> {
-  const c = cache.get(s.kode);
-  if (c && Date.now() - c.kapan < CACHE_MS) return c.data;
-  try {
-    const r = await fetch(s.url, {
-      headers: {
-        'User-Agent': 'HMIF-Center/1.0 (+rss reader)',
-        Accept: 'application/rss+xml, application/xml, text/xml',
-      },
-      signal: AbortSignal.timeout(8000),
-      cache: 'no-store',
-    });
-    if (!r.ok) return c?.data ?? [];
-    const data = uraiRss(dekode(await r.arrayBuffer(), r.headers.get('content-type')), s.nama);
-    cache.set(s.kode, { kapan: Date.now(), data });
-    return data;
-  } catch {
-    return c?.data ?? [];
-  }
-}
-
-export interface UmpanIsu {
-  berita: BeritaIsu[];
-  sumberGagal: string[];
-}
+export type BeritaIsu = BeritaRss;
+export type UmpanIsu = UmpanRss;
 
 /** Gabungan semua sumber, terbaru dulu, judul kembar (beda media) dirapatkan. */
 export async function umpanIsu(konteks: Konteks): Promise<UmpanIsu | null> {
   if (!bacaRuang(await subjekDari(konteks), 'KAD')) return null;
-  const per = await Promise.all(SUMBER_ISU.map(ambilSumber));
-  const sumberGagal = SUMBER_ISU.filter((_, i) => per[i]!.length === 0).map((s) => s.nama);
-  const lihat = new Set<string>();
-  const berita = per
-    .flat()
-    .sort((a, b) => (b.terbit ?? '').localeCompare(a.terbit ?? ''))
-    .filter((b) => {
-      const k = b.judul
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
-      if (lihat.has(k) || lihat.has(b.tautan)) return false;
-      lihat.add(k);
-      lihat.add(b.tautan);
-      return true;
-    })
-    .slice(0, 300);
-  return { berita, sumberGagal };
+  return gabungUmpan(SUMBER_ISU);
 }
 
 // ---------------------------------------------------------------------------

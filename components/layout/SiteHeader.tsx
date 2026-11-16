@@ -40,6 +40,7 @@ interface SiteHeaderProps {
 const RUTE_LAIN: Record<string, string> = {
   profil: 'Profil',
   guide: 'Guide',
+  aset: 'Aset desain',
   bantuan: 'Lapor bug',
   gantt: 'Gantt',
   acara: 'Acara Besar',

@@ -20,8 +20,8 @@ import {
   DatabaseBackup,
   EllipsisVertical,
   FilePlus2,
-  FileText,
   Files,
+  FileText,
   FolderArchive,
   Gauge,
   History,
@@ -32,6 +32,7 @@ import {
   LayoutTemplate,
   ListChecks,
   LogOut,
+  Palette,
   ReceiptText,
   ScrollText,
   Search,
@@ -41,10 +42,10 @@ import {
   Sparkles,
   SquarePlus,
   Target,
+  type LucideProps,
   UserCog,
   Users,
   X,
-  type LucideProps,
 } from 'lucide-react';
 
 import { Avatar } from '@/components/ui/avatar';
@@ -142,6 +143,8 @@ const IKON: Record<IkonMenu, ComponentType<LucideProps>> = {
  */
 const BANTUAN = [
   { label: 'Guide', href: '/guide', ikon: BookOpen, testid: 'sidebar-bantuan-guide' },
+  // Aset desain Kominfo (ADR-070): semua pengurus mengunduh logo dan palet resmi.
+  { label: 'Aset desain', href: '/aset', ikon: Palette, testid: 'sidebar-bantuan-aset' },
   {
     label: 'Lapor bug',
     href: '/bantuan/lapor-bug',

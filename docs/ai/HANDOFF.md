@@ -53,7 +53,7 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Belum:** pola per halaman lain di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
     verifikasi nota dua panel, peek Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
     (`seed:demo`) supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
-- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 58 migrasi, `db:test` 41/41.
+- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 59 migrasi, `db:test` 42/42 (DB uji di-reset dari kosong 2026-11-16; data sintetis Kaderisasi ikut terhapus, akun uji dibuat ulang).
   Server dev ke DB uji: `NEXT_DIST_DIR=.next-uji npm run uji -- npx next dev -p 3100` (Next menambah
   `.next-uji/types` ke `tsconfig.json`; kembalikan dengan `git checkout -- tsconfig.json`). Akun uji Internal
   di DB uji: `e2e-int-kadept@uji.test`, `e2e-int-anggota@uji.test` (password sama dengan akun e2e lain).
@@ -70,12 +70,15 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Minat dan Bakat selesai** (ADR-069, migrasi 058): `/ruang/minat-bakat` (lomba non-akademik memakai panel
     lomba, data bakat + tindak lanjut + ekspor Excel) dan form publik `/bakat?angkatan=2024`. Akun uji:
     `e2e-mikat-kadept@uji.test`, `e2e-mikat-anggota@uji.test`.
-  - **Sebelum Internal, Eksternal, Kaderisasi, Minat dan Bakat dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055–058
+  - **Kominfo selesai** (ADR-070, migrasi 059): `/ruang/kominfo` (ide konten dari RSS teknologi + papan jadwal,
+    kalender hari penting berisi SKB 2027 + konten terjadwal, aset) dan `/aset` untuk semua pengurus (menu
+    Bantuan). Akun uji: `e2e-kom-kadept@uji.test`, `e2e-kom-anggota@uji.test`. Pembaca RSS bersama di
+    `lib/radar/rss.ts`.
+  - **Sebelum Internal, Eksternal, Kaderisasi, Minat dan Bakat, Kominfo dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055–059
     ke produksi, (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi
     menolak, (3) setelah 057 di produksi: impor `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel.
-  - Berikutnya: Kominfo (rekomendasi konten, kalender libur + hari teknologi, aset unggah/unduh; file aset
-    masih ditunggu), lalu RnD (topik FGD, mentoring lomba 1/bulan H-15 memakai `bolehDipilihMentoring`).
-    Logika pendukung di `lib/radar/`.
+  - Berikutnya: RnD (topik FGD dari isu teknologi, mentoring lomba 1/bulan H-15 memakai `bolehDipilihMentoring`;
+    umpan teknologi bisa memakai `SUMBER_TEKNO` di `lib/departemen/kominfo/konten.ts`). Logika pendukung di `lib/radar/`.
   - Tabel di Ruang Departemen: bingkai gulir tabel wajib `relative` (span `sr-only` absolut di kepala tabel
     lolos dari pemotongan dan melebarkan halaman di 768 px; sudah diperbaiki di semua panel departemen).
 - **Catatan:** `npm run verify` memuat tes yang menyentuh DB dan storage sungguhan

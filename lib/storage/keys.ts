@@ -89,6 +89,8 @@ function aman(segmen: string, nama: string): string {
  * Nama fungsi mengikuti isi, bukan lokasi: `notaMaster` bukan `privateNota`.
  * Dengan begitu pemanggil tidak perlu tahu bucket mana pun.
  */
+export type EkstensiAset = 'png' | 'jpg' | 'webp' | 'svg' | 'pdf' | 'zip' | 'ttf' | 'otf';
+
 export const keys = {
   // --- Nota (SYSTEM_DESIGN §12.2) -----------------------------------------
   /** MASTER — hanya untuk unduhan, tidak pernah untuk ditampilkan (INV-19). */
@@ -133,6 +135,9 @@ export const keys = {
   /** Arsip kajian Departemen Kaderisasi (ADR-068). Privat. */
   arsipKajian: (kajianId: string, ekstensi: 'pdf' | 'docx'): string =>
     `arsip-kajian/${aman(kajianId, 'kajianId')}.${ekstensi}`,
+  /** Aset desain Kominfo (ADR-070): logo, templat, font. Privat; diunduh lewat rute berizin. */
+  asetDesain: (asetId: string, ekstensi: EkstensiAset): string =>
+    `aset-desain/${aman(asetId, 'asetId')}.${ekstensi}`,
   /** Lampiran tangkapan layar laporan bug (ADR-060) — privat, hanya pelapor & Admin. */
   laporanBug: (laporanId: string, ekstensi: EkstensiGambar): string =>
     `laporan-bug/${aman(laporanId, 'laporanId')}.${ekstensi}`,
