@@ -92,6 +92,7 @@ type Butir = ItemMenu & { syarat?: Permission | readonly Permission[] };
 export const RUANG_SIAP = [
   { kode: 'INT', label: 'Ruang Internal', href: '/ruang/internal' },
   { kode: 'EKS', label: 'Ruang Eksternal', href: '/ruang/eksternal' },
+  { kode: 'KAD', label: 'Ruang Kaderisasi', href: '/ruang/kaderisasi' },
 ] as const;
 interface RencanaGrup {
   slug: SlugMenu;

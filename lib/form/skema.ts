@@ -14,7 +14,7 @@ import { z } from 'zod';
 // Kategori — "Untuk apa form ini?" (wajib dipilih)
 // ---------------------------------------------------------------------------
 
-export const KATEGORI = ['PENDAFTARAN', 'EVALUASI', 'OPEN_RECRUITMENT', 'PENDATAAN_PENGURUS', 'LAINNYA'] as const;
+export const KATEGORI = ['PENDAFTARAN', 'EVALUASI', 'OPEN_RECRUITMENT', 'PENDATAAN_PENGURUS', 'KAJIAN', 'LAINNYA'] as const;
 export type Kategori = (typeof KATEGORI)[number];
 
 export const INFO_KATEGORI: Record<
@@ -44,6 +44,12 @@ export const INFO_KATEGORI: Record<
     penjelasan: 'Pengurus mengisi data dirinya. Sekum meninjau lalu menerapkannya ke Data Pengurus.',
     acara: 'tidak',
     contoh: 'Pendataan Pengurus Periode 2026/2027',
+  },
+  KAJIAN: {
+    label: 'Kajian',
+    penjelasan: 'Survei pendapat KBM tentang suatu isu sebagai bahan kajian. Dibuat pengurus Kaderisasi; jawabannya anonim.',
+    acara: 'tidak',
+    contoh: 'Survei Pendapat KBM tentang Kenaikan UKT',
   },
   LAINNYA: {
     label: 'Lainnya',
@@ -112,6 +118,7 @@ export const PERAN_WAJIB: Record<Kategori, Peran[]> = {
   EVALUASI: [],
   OPEN_RECRUITMENT: [],
   PENDATAAN_PENGURUS: ['nama_lengkap', 'nim'],
+  KAJIAN: [],
   LAINNYA: [],
 };
 

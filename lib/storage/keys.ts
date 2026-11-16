@@ -127,10 +127,13 @@ export const keys = {
     `kendala/${aman(kendalaId, 'kendalaId')}/${aman(lampiranId, 'lampiranId')}.${aman(ekstensi, 'ekstensi')}`,
 
   // --- Berkas jawaban formulir (ADR-038) — PRIVAT, bukan di PREFIX_PUBLIK ---
-  /** Lampiran tangkapan layar laporan bug (ADR-060) — privat, hanya pelapor & Admin. */
   /** Arsip proposal Departemen Eksternal (ADR-067). Privat. */
   arsipProposal: (arsipId: string, ekstensi: 'pdf' | 'docx'): string =>
     `arsip-proposal/${aman(arsipId, 'arsipId')}.${ekstensi}`,
+  /** Arsip kajian Departemen Kaderisasi (ADR-068). Privat. */
+  arsipKajian: (kajianId: string, ekstensi: 'pdf' | 'docx'): string =>
+    `arsip-kajian/${aman(kajianId, 'kajianId')}.${ekstensi}`,
+  /** Lampiran tangkapan layar laporan bug (ADR-060) — privat, hanya pelapor & Admin. */
   laporanBug: (laporanId: string, ekstensi: EkstensiGambar): string =>
     `laporan-bug/${aman(laporanId, 'laporanId')}.${ekstensi}`,
   formBerkas: (

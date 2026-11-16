@@ -22,7 +22,7 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-11-15) — baca ini dulu
+## 0. Keadaan terbaru (2026-11-16) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
@@ -53,7 +53,7 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Belum:** pola per halaman lain di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
     verifikasi nota dua panel, peek Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
     (`seed:demo`) supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
-- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 55 migrasi, `db:test` 38/38.
+- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 57 migrasi, `db:test` 40/40.
   Server dev ke DB uji: `NEXT_DIST_DIR=.next-uji npm run uji -- npx next dev -p 3100` (Next menambah
   `.next-uji/types` ke `tsconfig.json`; kembalikan dengan `git checkout -- tsconfig.json`). Akun uji Internal
   di DB uji: `e2e-int-kadept@uji.test`, `e2e-int-anggota@uji.test` (password sama dengan akun e2e lain).
@@ -63,11 +63,17 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Eksternal selesai** (ADR-067, migrasi 056): `/ruang/eksternal` (perusahaan + bukti kampus tervalidasi,
     rekomendasi sponsor wajib bukti, arsip proposal, kerangka generator proposal). Akun uji di DB uji:
     `e2e-eks-kadept@uji.test`, `e2e-eks-anggota@uji.test`. DB uji kini punya bucket `private` dan `public`.
-  - **Sebelum Internal dan Eksternal dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055 dan 056 ke produksi,
-    (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi menolak.
-  - Berikutnya: Kaderisasi (termasuk tabel mahasiswa + impor Excel; lalu cocokkan wisudawan
-    dengan `cocokkanWisudawan`), Minat dan Bakat (tabel `lomba` jenis NON_AKADEMIK sudah ada), Kominfo, RnD.
-    Logika pendukung di `lib/radar/`.
+  - **Kaderisasi selesai** (ADR-068, migrasi 057): `/ruang/kaderisasi` (arsip kajian + form survei kategori
+    Kajian, isu nasional dari RSS media, rekap evaluasi proker KT1/LK, data mahasiswa + impor Excel). Wisudawan
+    Internal kini bertanda "Terdata di Kaderisasi" (tanpa membuka NIM). Akun uji: `e2e-kad-kadept@uji.test`,
+    `e2e-kad-anggota@uji.test`. DB uji berisi 179 mahasiswa **sintetis** dan dua proker KAD sintetis berevaluasi.
+  - **Sebelum Internal, Eksternal, Kaderisasi dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055–057
+    ke produksi, (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi
+    menolak, (3) setelah 057 di produksi: impor `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel.
+  - Berikutnya: Minat dan Bakat (tabel `lomba` jenis NON_AKADEMIK sudah ada; form bakat + tindak lanjut),
+    Kominfo, RnD. Logika pendukung di `lib/radar/`.
+  - Tabel di Ruang Departemen: bingkai gulir tabel wajib `relative` (span `sr-only` absolut di kepala tabel
+    lolos dari pemotongan dan melebarkan halaman di 768 px; sudah diperbaiki di semua panel departemen).
 - **Catatan:** `npm run verify` memuat tes yang menyentuh DB dan storage sungguhan
   (`lib/db/__tests__/audit-context`, `lib/auth/__tests__/session`, `lib/storage/__tests__/adapter`). Itu
   sudah begitu sejak awal; kadang gagal karena jaringan dan lulus saat diulang.

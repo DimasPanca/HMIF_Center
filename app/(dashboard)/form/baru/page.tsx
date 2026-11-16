@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { WizardFormBaru } from '@/components/form/WizardFormBaru';
 import { konteksSaatIni } from '@/lib/auth/guard';
 import { can } from '@/lib/auth/permissions';
-import { pimpinanPenulis } from '@/lib/form/akses';
+import { penulisKajian, pimpinanPenulis } from '@/lib/form/akses';
 import { acaraUntukBuat } from '@/lib/form/service';
 import { daftarTemplate } from '@/lib/form/template';
 
@@ -16,11 +16,12 @@ export default async function HalamanFormBaru({ searchParams }: { searchParams: 
 
   const [acara, templates, { acara: acaraAwal }] = await Promise.all([acaraUntukBuat(konteks), daftarTemplate(), searchParams]);
   const bolehOrganisasi = pimpinanPenulis(konteks.roles);
-  if (!bolehOrganisasi && acara.length === 0) notFound();
+  const bolehKajian = await penulisKajian(konteks);
+  if (!bolehOrganisasi && !bolehKajian && acara.length === 0) notFound();
 
   return (
     <main className="min-h-dvh bg-app p-4 text-primary sm:p-6">
-      <WizardFormBaru templates={templates} acara={acara} bolehOrganisasi={bolehOrganisasi} acaraAwal={typeof acaraAwal === 'string' ? acaraAwal : null} />
+      <WizardFormBaru templates={templates} acara={acara} bolehOrganisasi={bolehOrganisasi} bolehKajian={bolehKajian} acaraAwal={typeof acaraAwal === 'string' ? acaraAwal : null} />
     </main>
   );
 }

@@ -10,9 +10,10 @@ import { z } from 'zod';
 import type { Konteks } from '@/lib/auth/guard';
 import { db } from '@/lib/db/client';
 import type { TxKlien } from '@/lib/db/with-audit-context';
-import { uraiTempelWisudawan } from '@/lib/radar/aturan';
+import { cocokkanWisudawan, uraiTempelWisudawan } from '@/lib/radar/aturan';
 
 import { anggotaDept, bacaRuang } from '../akses';
+import { petaAngkatan } from '../kaderisasi/mahasiswa';
 import { subjekDari, type Hasil } from '../konteks';
 
 if (typeof window !== 'undefined')
@@ -45,6 +46,8 @@ export interface Wisudawan {
   status: StatusWisudawan;
   catatan: string;
   dihubungi_oleh: string | null;
+  /** Cocok dengan data mahasiswa Kaderisasi (nama + angkatan). NIM tidak dibuka ke Internal. */
+  terdata: boolean;
 }
 
 export async function daftarWisudawan(
@@ -52,13 +55,24 @@ export async function daftarWisudawan(
   periodeId: string,
 ): Promise<Wisudawan[] | null> {
   if (!bacaRuang(await subjekDari(konteks), 'INT')) return null;
-  return db.$queryRaw<Wisudawan[]>`
+  const [baris, mahasiswa] = await Promise.all([
+    db.$queryRaw<Omit<Wisudawan, 'terdata'>[]>`
     SELECT w.id::text, w.gelombang, w.nama, w.jenis_kelamin, w.angkatan, w.kontak, w.status, w.catatan,
            u.nama_lengkap AS dihubungi_oleh
     FROM wisudawan w LEFT JOIN app_user u ON u.id = w.dihubungi_oleh
     WHERE w.periode_id = ${periodeId}::uuid
     ORDER BY w.gelombang DESC, w.nama
-    LIMIT 2000`;
+    LIMIT 2000`,
+    petaAngkatan(),
+  ]);
+  const cocok = cocokkanWisudawan(
+    baris.map((b) => ({ nama: b.nama, jenisKelamin: null, angkatan: b.angkatan })),
+    mahasiswa,
+  );
+  return baris.map((b, i) => {
+    const m = cocok[i]?.mahasiswa ?? null;
+    return { ...b, angkatan: b.angkatan ?? m?.tahunMasuk ?? null, terdata: m !== null };
+  });
 }
 
 /** Tempel tabel satu gelombang. Nama yang sudah ada di gelombang itu dilewati (tidak dobel). */

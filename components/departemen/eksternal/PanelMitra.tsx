@@ -126,7 +126,7 @@ function Tabel({
     onUbah();
   }
   return (
-    <div data-kartu-hp className="overflow-x-auto rounded-xl border border-default bg-panel">
+    <div data-kartu-hp className="relative overflow-x-auto rounded-xl border border-default bg-panel">
       <table
         className="w-full min-w-[900px] border-collapse text-[13px]"
         data-testid={`tabel-${jenis.toLowerCase()}`}

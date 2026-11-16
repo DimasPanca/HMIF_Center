@@ -130,7 +130,7 @@ export default async function RuangEksternal({ searchParams }: PageProps) {
   const aktif = TAB.find((t) => t.kunci === tab)!;
 
   return (
-    <main className="flex flex-1 flex-col gap-5 p-4 text-primary md:p-6">
+    <main className="flex min-w-0 flex-1 flex-col gap-5 p-4 text-primary md:p-6">
       <PageHeader judul="Ruang Eksternal" deskripsi={aktif.deskripsi} />
       <nav
         aria-label="Bagian Ruang Eksternal"

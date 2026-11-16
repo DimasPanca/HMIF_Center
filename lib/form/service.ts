@@ -274,10 +274,14 @@ export async function buatForm(tx: TxKlien, konteks: Konteks, masukan: unknown):
     const k = await tx.kepanitiaan.findUnique({ where: { id: d.kepanitiaan_id }, select: { proker: { select: { periode_id: true } } } });
     if (!k || k.proker.periode_id !== konteks.periodeId) return gagal('TIDAK_DITEMUKAN', 'Acara tidak ditemukan pada periode aktif.');
   }
-  if (!(await bolehBuat(konteks, d.kepanitiaan_id))) {
+  if (!(await bolehBuat(konteks, d.kepanitiaan_id, d.kategori))) {
     return gagal(
       'TIDAK_BERWENANG',
-      d.kepanitiaan_id ? 'Hanya panitia acara ini, Sekum, atau pimpinan yang dapat membuat form untuknya.' : 'Form organisasi dibuat oleh Sekum atau pimpinan.',
+      d.kepanitiaan_id
+        ? 'Hanya panitia acara ini, Sekum, atau pimpinan yang dapat membuat form untuknya.'
+        : d.kategori === 'KAJIAN'
+          ? 'Form Kajian dibuat pengurus Kaderisasi, Sekum, atau pimpinan.'
+          : 'Form organisasi dibuat oleh Sekum atau pimpinan.',
     );
   }
 
@@ -300,7 +304,7 @@ export async function buatForm(tx: TxKlien, konteks: Konteks, masukan: unknown):
       template_id: d.template_id,
       dibuat_oleh: konteks.sesi.userId,
       // Evaluasi lazimnya anonim; pendataan pengurus wajib login, satu kali.
-      anonim: d.kategori === 'EVALUASI',
+      anonim: d.kategori === 'EVALUASI' || d.kategori === 'KAJIAN',
       akses: d.kategori === 'PENDATAAN_PENGURUS' ? 'INTERNAL' : 'PUBLIK',
       satu_respons: d.kategori === 'PENDATAAN_PENGURUS',
     },

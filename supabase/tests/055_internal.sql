@@ -95,7 +95,8 @@ BEGIN
   SELECT count(*)::INT INTO v_n FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
   WHERE t.tgrelid = 'aspirasi'::regclass AND p.proname = 'fn_audit';
   ASSERT v_n = 0, 'aspirasi diaudit fn_audit: isinya akan terbaca Admin di audit log';
-  SELECT count(*)::INT INTO v_n FROM audit_log WHERE entitas = 'aspirasi';
+  -- Hanya baris dari transaksi tes ini (created_at = now()); DB uji boleh berisi jejak status yang sah.
+  SELECT count(*)::INT INTO v_n FROM audit_log WHERE entitas = 'aspirasi' AND created_at >= now();
   ASSERT v_n = 0, format('%s baris audit aspirasi tercatat dari INSERT', v_n);
 
   ---------------------------------------------------------------------------
@@ -110,7 +111,7 @@ BEGIN
   FOREACH v_uid IN ARRAY ARRAY[v_ketua, v_wakil, v_kadept_int] LOOP
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_uid::TEXT)::TEXT, true);
     EXECUTE 'SET LOCAL ROLE authenticated';
-    SELECT count(*)::INT INTO v_n FROM evaluasi_rapat;
+    SELECT count(*)::INT INTO v_n FROM evaluasi_rapat WHERE periode_id = v_periode;
     ASSERT v_n = 1, format('Pembaca sah %s melihat %s evaluasi', v_uid, v_n);
     EXECUTE 'RESET ROLE';
   END LOOP;

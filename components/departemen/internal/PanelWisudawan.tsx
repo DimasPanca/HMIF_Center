@@ -40,6 +40,7 @@ export interface WisudawanTampil {
   status: Status;
   catatan: string;
   dihubungi_oleh: string | null;
+  terdata?: boolean;
 }
 
 const LABEL_STATUS: Record<Status, string> = {
@@ -169,7 +170,11 @@ function Baris({
       <td className="px-3 py-2 pl-4">
         <p className="font-medium text-primary">{w.nama}</p>
         <p className="text-[12px] text-tertiary">
-          {[w.angkatan ? `Angkatan ${w.angkatan}` : null, w.jenis_kelamin]
+          {[
+            w.angkatan ? `Angkatan ${w.angkatan}` : null,
+            w.jenis_kelamin,
+            w.terdata ? 'Terdata di Kaderisasi' : null,
+          ]
             .filter(Boolean)
             .join(' · ') || '-'}
         </p>
@@ -293,7 +298,7 @@ export function PanelWisudawan({
           </EmptyHeader>
         </Empty>
       ) : (
-        <div data-kartu-hp className="overflow-x-auto rounded-xl border border-default bg-panel">
+        <div data-kartu-hp className="relative overflow-x-auto rounded-xl border border-default bg-panel">
           <table className="w-full min-w-[640px] border-collapse text-[13px]">
             <thead className="bg-subtle text-left text-[12px] text-secondary">
               <tr className="border-b border-default">

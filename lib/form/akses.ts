@@ -7,12 +7,15 @@
  *                          (anggota/koordinator divisi, ketua pelaksana) yang
  *                          memegang peran penulis (BENDUM/KADEPT/ANGGOTA)
  *   kelola & baca respons  pembuat + yang boleh membuat form itu
+ *   buat form KAJIAN       + pengurus Departemen Kaderisasi (ADR-068)
  *   baca struktur saja     + BPH (pengawas; TIDAK membaca respons)
  */
 
 import type { Konteks } from '@/lib/auth/guard';
 import type { RoleCode } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
+import { anggotaDept } from '@/lib/departemen/akses';
+import { subjekDari } from '@/lib/departemen/konteks';
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/form/akses.ts adalah modul server-only.');
@@ -33,9 +36,15 @@ export async function acaraPanitia(userId: string): Promise<Set<string>> {
   return new Set(baris.map((b) => b.id));
 }
 
+/** Pengurus Kaderisasi menulis form KAJIAN (form organisasi khusus, ADR-068). */
+export async function penulisKajian(konteks: Konteks): Promise<boolean> {
+  return pimpinanPenulis(konteks.roles) || anggotaDept(await subjekDari(konteks), 'KAD');
+}
+
 /** Boleh membuat form untuk acara `kepanitiaanId` (null = form organisasi). */
-export async function bolehBuat(konteks: Konteks, kepanitiaanId: string | null): Promise<boolean> {
+export async function bolehBuat(konteks: Konteks, kepanitiaanId: string | null, kategori?: string): Promise<boolean> {
   if (pimpinanPenulis(konteks.roles)) return true;
+  if (kategori === 'KAJIAN') return !kepanitiaanId && penulisKajian(konteks);
   if (!kepanitiaanId || !konteks.roles.some((r) => PANITIA_PENULIS.includes(r))) return false;
   return (await acaraPanitia(konteks.sesi.userId)).has(kepanitiaanId);
 }
