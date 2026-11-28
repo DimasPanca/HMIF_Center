@@ -79,9 +79,12 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - Akun uji semua departemen: `npm run uji -- npm run seed:akun-departemen` (daftar di `docs/ai/AKUN_UJI.md`).
   - DB Testing (Sydney) dijeda otomatis Supabase setelah sepekan tidak dipakai; aktifkan lagi dari dashboard
     atau MCP `restore_project`. Batas akun gratis: 2 proyek aktif.
-  - **Sebelum keenam Ruang Departemen dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055–060
-    ke produksi, (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi
-    menolak, (3) setelah 057 di produksi: impor `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel.
+  - **Migrasi 055–060 SUDAH diterapkan ke produksi (2026-11-28, izin pemilik).** Backup JSON sebelum migrasi:
+    `D:\Software\HMIF_Centerackup-db6-11-28-sebelum-migrasi-055-060\` (di luar repo). Terverifikasi: 65 migrasi
+    tercatat, 17 tabel baru ber-RLS, 29 trigger audit, isian awal SKB 2027 dan penyelenggara tepercaya.
+  - **Sisa sebelum dipakai di produksi:** (1) push + merge branch kerja ke `main` supaya Vercel memakai kode baru,
+    (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel, tanpa itu form aspirasi menolak, (3) impor
+    `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel di Ruang Kaderisasi.
   - Berikutnya: Radar AI (pencarian kandidat perusahaan, sponsor, lomba lewat AI → validator → antrean
     "Kandidat AI"), generator proposal Word (menunggu contoh), pola per halaman §B7–C14, E2E menyeluruh.
   - Tabel di Ruang Departemen: bingkai gulir tabel wajib `relative` (span `sr-only` absolut di kepala tabel
