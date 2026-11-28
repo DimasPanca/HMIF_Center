@@ -93,7 +93,7 @@ const KOSONG = {
   catatan: '',
 };
 
-function FormLomba({
+export function FormLomba({
   jenis,
   awal,
   onTutup,

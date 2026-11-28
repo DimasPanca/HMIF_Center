@@ -22,7 +22,7 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-11-16) — baca ini dulu
+## 0. Keadaan terbaru (2026-11-28) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
@@ -53,7 +53,7 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Belum:** pola per halaman lain di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
     verifikasi nota dua panel, peek Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
     (`seed:demo`) supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
-- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 59 migrasi, `db:test` 42/42 (DB uji di-reset dari kosong 2026-11-16; data sintetis Kaderisasi ikut terhapus, akun uji dibuat ulang).
+- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 60 migrasi, `db:test` 43/43 (DB uji di-reset dari kosong 2026-11-16; data sintetis Kaderisasi ikut terhapus, akun uji dibuat ulang).
   Server dev ke DB uji: `NEXT_DIST_DIR=.next-uji npm run uji -- npx next dev -p 3100` (Next menambah
   `.next-uji/types` ke `tsconfig.json`; kembalikan dengan `git checkout -- tsconfig.json`). Akun uji Internal
   di DB uji: `e2e-int-kadept@uji.test`, `e2e-int-anggota@uji.test` (password sama dengan akun e2e lain).
@@ -74,11 +74,16 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
     kalender hari penting berisi SKB 2027 + konten terjadwal, aset) dan `/aset` untuk semua pengurus (menu
     Bantuan). Akun uji: `e2e-kom-kadept@uji.test`, `e2e-kom-anggota@uji.test`. Pembaca RSS bersama di
     `lib/radar/rss.ts`.
-  - **Sebelum Internal, Eksternal, Kaderisasi, Minat dan Bakat, Kominfo dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055–059
+  - **RnD selesai** (ADR-071, migrasi 060): `/ruang/riset` (mentoring 1 lomba/bulan, H-15 dicek aplikasi dan
+    trigger DB; topik FGD dari berita teknologi; penyelenggara tepercaya). **Keenam Ruang Departemen selesai.**
+  - Akun uji semua departemen: `npm run uji -- npm run seed:akun-departemen` (daftar di `docs/ai/AKUN_UJI.md`).
+  - DB Testing (Sydney) dijeda otomatis Supabase setelah sepekan tidak dipakai; aktifkan lagi dari dashboard
+    atau MCP `restore_project`. Batas akun gratis: 2 proyek aktif.
+  - **Sebelum keenam Ruang Departemen dipakai di produksi:** (1) izin pemilik untuk `db:migrate` 055–060
     ke produksi, (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel dan disimpan aman, tanpa itu form aspirasi
     menolak, (3) setelah 057 di produksi: impor `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel.
-  - Berikutnya: RnD (topik FGD dari isu teknologi, mentoring lomba 1/bulan H-15 memakai `bolehDipilihMentoring`;
-    umpan teknologi bisa memakai `SUMBER_TEKNO` di `lib/departemen/kominfo/konten.ts`). Logika pendukung di `lib/radar/`.
+  - Berikutnya: Radar AI (pencarian kandidat perusahaan, sponsor, lomba lewat AI → validator → antrean
+    "Kandidat AI"), generator proposal Word (menunggu contoh), pola per halaman §B7–C14, E2E menyeluruh.
   - Tabel di Ruang Departemen: bingkai gulir tabel wajib `relative` (span `sr-only` absolut di kepala tabel
     lolos dari pemotongan dan melebarkan halaman di 768 px; sudah diperbaiki di semua panel departemen).
 - **Catatan:** `npm run verify` memuat tes yang menyentuh DB dan storage sungguhan

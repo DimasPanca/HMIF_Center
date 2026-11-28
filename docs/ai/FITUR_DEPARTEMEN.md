@@ -1,7 +1,8 @@
 # Fitur Khusus Departemen: Keputusan Pemilik
 
-**Status:** keputusan pemilik 2026-11-15, belum dikerjakan. Dikerjakan sesudah fondasi visual
-(`docs/ai/REFERENSI_DESAIN_V3.md`). Setiap tabel baru dan dependency baru dicatat di ADR saat dikerjakan.
+**Status:** keputusan pemilik 2026-11-15. Keenam Ruang Departemen sudah dibuat dan diuji di DB Testing
+(ADR-066 sampai ADR-071, migrasi 055–060), belum diterapkan ke produksi. Belum dibuat: Mesin Radar (pencarian
+AI) dan generator proposal Word. Setiap tabel baru dan dependency baru dicatat di ADR.
 
 ## Keputusan umum
 

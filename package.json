@@ -26,6 +26,7 @@
     "rls:coverage": "tsx scripts/rls-coverage.ts",
     "seed": "tsx prisma/seed.ts",
     "seed:e2e-auth": "tsx scripts/seed-e2e-auth.ts",
+    "seed:akun-departemen": "tsx scripts/seed-akun-departemen.ts",
     "seed:e2e-proker": "tsx scripts/seed-e2e-proker.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "seed:demo:hapus": "tsx scripts/seed-demo.ts --hapus",
