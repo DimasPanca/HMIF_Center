@@ -1,5 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { bacaBerkasEnv, tolakBilaProduksi } from './scripts/jaga-produksi';
+
+// E2E membuat akun dan data uji; DB produksi berisi data aktual sejak 2026-11-03.
+// Jalankan ke DB uji: `npm run uji -- npm run test:e2e`.
+tolakBilaProduksi('test:e2e', { ...bacaBerkasEnv(), ...process.env });
+
 /**
  * Konfigurasi test end-to-end.
  *

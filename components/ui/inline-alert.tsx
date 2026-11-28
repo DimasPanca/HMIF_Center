@@ -26,7 +26,7 @@ function InlineAlert({
       role="alert"
       aria-atomic="true"
       className={cn(
-        'rounded-sm border-l-[3px] border-l-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-primary',
+        'rounded-md border-l-[3px] border-l-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-primary',
         className,
       )}
     >

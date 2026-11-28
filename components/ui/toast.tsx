@@ -154,7 +154,7 @@ function Toast(props: ToastProps) {
       data-state={open ? 'open' : 'closed'}
       data-type={type}
       className={cn(
-        'pointer-events-auto w-full rounded-sm border border-l-4 border-[var(--border-default)] bg-[var(--bg-elevated)] p-4 text-[var(--text-primary)] shadow-lg',
+        'pointer-events-auto w-full rounded-lg border border-l-4 border-[var(--border-default)] bg-[var(--bg-elevated)] p-4 text-[var(--text-primary)] shadow-lg',
         'transition-[opacity,transform] duration-[150ms] ease-out motion-reduce:transform-none motion-reduce:transition-none',
         open ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0',
         visual.accentClassName,

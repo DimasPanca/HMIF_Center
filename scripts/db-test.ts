@@ -28,6 +28,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import postgres from 'postgres';
 
+import { tolakBilaProduksi } from './jaga-produksi';
+
 const AKAR = process.cwd();
 const DIR_TEST = path.join(AKAR, 'supabase', 'tests');
 
@@ -61,6 +63,7 @@ async function main(): Promise<void> {
     console.error('\n  DIRECT_URL/DATABASE_URL belum diisi. Jalankan: npm run check:env\n');
     process.exit(1);
   }
+  tolakBilaProduksi('db:test', env);
 
   if (!fs.existsSync(DIR_TEST)) {
     console.log('\n  Belum ada supabase/tests/. Tidak ada yang dijalankan.\n');

@@ -87,7 +87,7 @@ export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; o
       className={cn(
         'fixed inset-x-2 bottom-2 z-50 flex max-h-[85dvh] flex-col overflow-hidden rounded-xl border border-default bg-panel shadow-[var(--shadow-lg)]',
         'md:inset-x-auto md:bottom-4 md:h-[min(620px,calc(100dvh-6rem))] md:max-h-none md:w-[400px]',
-        sidebarDilipat ? 'md:left-[72px]' : 'md:left-[256px]',
+        sidebarDilipat ? 'md:left-[72px]' : 'md:left-[296px]',
       )}
     >
       <header className="flex items-center gap-3 border-b border-default px-4 py-3">

@@ -51,10 +51,10 @@ function Checkbox({
         aria-busy={loading || undefined}
         aria-describedby={mergeDescriptionIds(ariaDescribedBy, loadingId)}
         className={cn(
-          'peer size-4 shrink-0 cursor-pointer appearance-none rounded-sm border border-[var(--text-tertiary)] bg-[var(--bg-panel)] outline-none transition-[border-color,background-color,box-shadow] duration-fast ease-out',
+          'peer size-4 shrink-0 cursor-pointer appearance-none rounded-sm border border-[var(--border-control)] bg-[var(--bg-panel)] outline-none transition-[border-color,background-color,box-shadow] duration-fast ease-out',
           'hover:border-[var(--border-focus)] active:border-[var(--primary-active)] checked:border-[var(--primary)] checked:bg-[var(--primary)]',
           'focus-visible:border-[var(--border-focus)] focus-visible:ring-3 focus-visible:ring-[var(--border-focus)]',
-          'disabled:cursor-not-allowed disabled:bg-[var(--bg-muted)] disabled:opacity-50 disabled:hover:border-[var(--text-tertiary)] aria-invalid:border-[var(--danger)] motion-reduce:transition-none',
+          'disabled:cursor-not-allowed disabled:bg-[var(--bg-muted)] disabled:opacity-50 disabled:hover:border-[var(--border-control)] aria-invalid:border-[var(--danger)] motion-reduce:transition-none',
           className,
         )}
         disabled={disabled || loading}

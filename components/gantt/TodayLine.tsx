@@ -39,16 +39,27 @@ function TodayLine({
         y1={0}
         y2={height}
         stroke="var(--gantt-today-line)"
-        strokeWidth={1}
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
         vectorEffect="non-scaling-stroke"
+      />
+      {/* Pil label di atas garis (snippet pemilik). Lebar diperkirakan dari jumlah huruf 11 px. */}
+      <rect
+        data-slot="gantt-today-pill"
+        x={lineX - (label.length * 6 + 12) / 2}
+        y={3}
+        width={label.length * 6 + 12}
+        height={16}
+        rx={8}
+        fill="var(--gantt-today-line)"
       />
       <text
         data-slot="gantt-today-label"
         x={lineX}
-        y={13}
-        fill="var(--gantt-today-line)"
+        y={14.5}
+        fill="#FFFFFF"
         fontFamily="var(--font-sans)"
-        fontSize={11}
+        fontSize={10.5}
         fontWeight={600}
         textAnchor="middle"
       >

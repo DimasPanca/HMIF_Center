@@ -70,9 +70,9 @@ function Select({
         aria-describedby={mergeDescriptionIds(ariaDescribedBy, errorId, helperId)}
         aria-invalid={error ? true : ariaInvalid}
         className={cn(
-          'block h-[34px] w-full min-w-0 rounded-sm border border-[var(--text-tertiary)] bg-[var(--bg-panel)] px-3 py-0 text-[14px] leading-5 text-[var(--text-primary)] outline-none transition-[border-color,box-shadow,background-color,color] duration-fast ease-out',
+          'block h-[34px] w-full min-w-0 rounded-md border border-[var(--border-control)] bg-[var(--bg-panel)] px-3 py-0 text-[14px] leading-5 text-[var(--text-primary)] outline-none transition-[border-color,box-shadow,background-color,color] duration-fast ease-out',
           'hover:border-[var(--text-secondary)] active:border-[var(--border-focus)] focus-visible:border-[var(--border-focus)] focus-visible:ring-3 focus-visible:ring-[var(--border-focus)]',
-          'disabled:cursor-not-allowed disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-disabled)] disabled:opacity-50 disabled:hover:border-[var(--text-tertiary)]',
+          'disabled:cursor-not-allowed disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-disabled)] disabled:opacity-50 disabled:hover:border-[var(--border-control)]',
           'aria-invalid:border-[var(--danger)] motion-reduce:transition-none',
           className,
         )}

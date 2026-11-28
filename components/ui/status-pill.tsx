@@ -113,6 +113,7 @@ function StatusPill({ status, className, ...props }: StatusPillProps) {
       data-slot="status-pill"
       data-status={status}
       tone={tone}
+      variant="outline"
       className={cn('min-w-0', className)}
     >
       <Icon data-slot="badge-icon" aria-hidden="true" focusable="false" />

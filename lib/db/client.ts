@@ -15,7 +15,9 @@ import { PrismaClient } from '@prisma/client';
 // browser. Penjaga runtime, melengkapi `npm run check:secrets` yang memeriksa
 // berkas ber-"use client" secara statis.
 if (typeof window !== 'undefined') {
-  throw new Error('lib/db/client.ts adalah modul server-only dan tidak boleh diimpor dari sisi klien.');
+  throw new Error(
+    'lib/db/client.ts adalah modul server-only dan tidak boleh diimpor dari sisi klien.',
+  );
 }
 
 /**
@@ -41,9 +43,13 @@ function buatKlien(): PrismaClient {
     throw new Error('Environment variable DATABASE_URL belum diisi. Jalankan: npm run check:env');
   }
 
+  // Batas transaksi interaktif. Bawaan Prisma (5 detik) cukup untuk produksi di Singapura; DB uji
+  // berada jauh (Sydney) sehingga `.env.test` menaikkannya. Kosong = bawaan Prisma.
+  const batas = Number(process.env.PRISMA_TX_TIMEOUT_MS);
   return new PrismaClient({
     datasources: { db: { url: urlPooler(url) } },
     log: process.env.NODE_ENV === 'production' ? ['error'] : ['warn', 'error'],
+    ...(batas > 0 ? { transactionOptions: { timeout: batas, maxWait: batas } } : {}),
   });
 }
 

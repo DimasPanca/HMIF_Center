@@ -15,6 +15,7 @@
 
 import * as React from 'react';
 
+import { PemilihTanggalJam, type SlotTerpakai } from '@/components/ruangan/PemilihTanggalJam';
 import { PeringatanBentrok } from '@/components/ruangan/PeringatanBentrok';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -23,7 +24,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import type { DetailBentrok } from '@/lib/ruangan/bentrok';
 import { SkemaBooking } from '@/lib/ruangan/skema';
-import type { BarisRuangan } from '@/lib/ruangan/service';
+import type { BarisBooking, BarisRuangan } from '@/lib/ruangan/service';
 
 interface Isian {
   ruangan_id: string;
@@ -51,6 +52,7 @@ export function FormPeminjaman({
   open,
   onOpenChange,
   ruangan,
+  booking = [],
   tanggalAwal,
   bolehSurat,
   onTersimpan,
@@ -59,6 +61,8 @@ export function FormPeminjaman({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   ruangan: BarisRuangan[];
+  /** Peminjaman yang sudah ada, untuk menandai jam terpakai di pemilih jam. */
+  booking?: readonly BarisBooking[];
   tanggalAwal: string;
   bolehSurat: boolean;
   onTersimpan: () => void;
@@ -70,6 +74,14 @@ export function FormPeminjaman({
   const [bentrok, setBentrok] = React.useState<DetailBentrok[] | null>(null);
   const [tersimpan, setTersimpan] = React.useState<string | null>(null);
   const id = React.useId();
+
+  const terpakai = React.useMemo<SlotTerpakai[]>(
+    () =>
+      booking
+        .filter((b) => b.ruangan_id === nilai.ruangan_id && b.tanggal === nilai.tanggal && b.waktu_mulai)
+        .map((b) => ({ mulai: b.waktu_mulai!, selesai: b.waktu_selesai, kegiatan: b.kegiatan })),
+    [booking, nilai.ruangan_id, nilai.tanggal],
+  );
 
   React.useEffect(() => {
     if (open) {
@@ -137,7 +149,7 @@ export function FormPeminjaman({
 
   return (
     <Dialog open={open} onOpenChange={(b) => !proses && onOpenChange(b)}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-xl">
         {tersimpan ? (
           <div className="grid gap-4">
             <DialogHeader>
@@ -199,6 +211,13 @@ export function FormPeminjaman({
                   data-testid="form-booking-kegiatan"
                 />
               </div>
+              <PemilihTanggalJam
+                tanggal={nilai.tanggal}
+                jam={nilai.waktu_mulai}
+                terpakai={terpakai}
+                onTanggal={(t) => ubah('tanggal', t)}
+                onJam={(j) => ubah('waktu_mulai', j)}
+              />
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_7rem]">
                 <div className="grid gap-1.5">
                   <Label htmlFor={`${id}-tanggal`}>Hari, tanggal</Label>

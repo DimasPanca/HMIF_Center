@@ -55,7 +55,7 @@ const DialogContent = React.forwardRef<
       ref={ref}
       data-slot="dialog-content"
       className={cn(
-        'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-sm border border-default bg-elevated p-5 text-primary shadow-lg outline-none',
+        'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border border-default bg-elevated p-5 text-primary shadow-lg outline-none',
         'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 duration-normal ease-out motion-reduce:animate-none',
         className,
       )}
@@ -65,7 +65,7 @@ const DialogContent = React.forwardRef<
       {showCloseButton ? (
         <DialogPrimitive.Close
           aria-label="Tutup dialog"
-          className="absolute top-3 right-3 inline-flex size-[34px] items-center justify-center rounded-sm text-secondary outline-none transition-[background-color,color,box-shadow] duration-fast ease-out hover:bg-subtle hover:text-primary focus-visible:ring-3 focus-visible:ring-[var(--border-focus)] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+          className="absolute top-3 right-3 inline-flex size-[34px] items-center justify-center rounded-md text-secondary outline-none transition-[background-color,color,box-shadow] duration-fast ease-out hover:bg-subtle hover:text-primary focus-visible:ring-3 focus-visible:ring-[var(--border-focus)] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
         >
           <X aria-hidden="true" className="size-4" />
           <span className="sr-only">Tutup dialog</span>

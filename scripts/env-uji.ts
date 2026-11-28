@@ -1,0 +1,50 @@
+/**
+ * env-uji — jalankan perintah apa pun dengan env dari `.env.test` (proyek Supabase "Testing").
+ *
+ *   npm run uji -- npm run db:reset
+ *   npm run uji -- npm run seed:e2e-auth
+ *   npm run uji -- npm run db:test
+ *   npm run uji -- npm run test:e2e -- --workers=1
+ *
+ * Skrip repo dan Next.js sama-sama mendahulukan `process.env` di atas `.env.local`, jadi nilai dari
+ * `.env.test` yang dipakai. Perintah ditolak bila `.env.test` belum ada, masih berisi placeholder
+ * `ISI_`, atau ternyata menunjuk database produksi.
+ *
+ * Matikan dev server lain sebelum `test:e2e`: Playwright memakai ulang server yang sudah hidup, dan
+ * server itu memuat `.env.local` (produksi).
+ */
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { bacaBerkasEnv, targetProduksi } from './jaga-produksi';
+
+const BERKAS = path.join(process.cwd(), '.env.test');
+const WAJIB = ['DATABASE_URL', 'DIRECT_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SECRET_KEY'];
+
+function gagal(pesan: string): never {
+  process.stderr.write(`\n  npm run uji: ${pesan}\n\n`);
+  process.exit(1);
+}
+
+const perintah = process.argv.slice(2).filter((a, i) => !(i === 0 && a === '--'));
+if (perintah.length === 0) gagal('sebutkan perintahnya, mis. `npm run uji -- npm run db:reset`.');
+if (!fs.existsSync(BERKAS)) gagal('.env.test belum ada. Lihat docs/ai/ENV_SETUP.md § Database uji.');
+
+const env = bacaBerkasEnv(BERKAS);
+const kosong = WAJIB.filter((k) => !env[k] || env[k]!.includes('ISI_'));
+if (kosong.length > 0) gagal(`isi dulu di .env.test: ${kosong.join(', ')}.`);
+const produksi = targetProduksi(env);
+if (produksi.length > 0) gagal(`.env.test menunjuk database produksi (${produksi.join(', ')}). Perbaiki dulu.`);
+
+const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split('.')[0];
+process.stdout.write(`\n  [uji] memakai .env.test (proyek ${ref})\n\n`);
+
+// Satu string + shell: `npm` di Windows adalah skrip .cmd, dan argumen array + shell sudah usang (DEP0190).
+const hasil = spawnSync(perintah.join(' '), {
+  shell: true,
+  stdio: 'inherit',
+  env: { ...process.env, ...env, HMIF_ENV: 'uji' },
+});
+process.exit(hasil.status ?? 1);

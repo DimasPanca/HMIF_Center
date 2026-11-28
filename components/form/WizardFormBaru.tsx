@@ -8,7 +8,7 @@
  * Pengguna tidak perlu paham semua pengaturan di depan — sisanya ada di editor.
  */
 
-import { ArrowLeft, ArrowRight, Check, ClipboardCheck, FilePlus2, MessageSquareHeart, MoreHorizontal, UserPlus, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, FilePlus2, MessageSquareHeart, MoreHorizontal, Scale, UserPlus, UsersRound } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import * as React from 'react';
 
@@ -22,6 +22,7 @@ const IKON: Record<Kategori, React.ComponentType<{ className?: string }>> = {
   EVALUASI: MessageSquareHeart,
   OPEN_RECRUITMENT: UsersRound,
   PENDATAAN_PENGURUS: ClipboardCheck,
+  KAJIAN: Scale,
   LAINNYA: MoreHorizontal,
 };
 
@@ -31,11 +32,14 @@ export function WizardFormBaru({
   templates,
   acara,
   bolehOrganisasi,
+  bolehKajian = false,
   acaraAwal,
 }: {
   templates: RingkasTemplate[];
   acara: { id: string; nama: string }[];
   bolehOrganisasi: boolean;
+  /** Pengurus Kaderisasi (atau pimpinan) boleh membuat form Kajian. */
+  bolehKajian?: boolean;
   acaraAwal: string | null;
 }) {
   const router = useRouter();
@@ -51,6 +55,7 @@ export function WizardFormBaru({
 
   const tersedia = (k: Kategori): string | null => {
     const a = INFO_KATEGORI[k].acara;
+    if (k === 'KAJIAN') return bolehKajian ? null : 'Khusus pengurus Kaderisasi atau pimpinan.';
     if (a === 'wajib' && acara.length === 0) return 'Anda belum menjadi panitia acara mana pun.';
     if (a === 'tidak' && !bolehOrganisasi) return 'Hanya Sekum atau pimpinan.';
     if (a === 'opsional' && !bolehOrganisasi && acara.length === 0) return 'Belum ada acara.';

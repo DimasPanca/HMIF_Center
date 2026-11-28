@@ -22,6 +22,82 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
+## 0. Keadaan terbaru (2026-11-28) — baca ini dulu
+
+Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
+
+- **Database produksi berisi data aktual** sejak 2026-11-03 (data dummy dihapus atas permintaan
+  pemilik; backup JSON sebelum bersih di luar repo, `D:\Software\HMIF_Center\backup-db\`). Semua uji
+  yang menulis data berjalan ke proyek Supabase **"Testing"** lewat `npm run uji -- <perintah>`.
+  Skrip uji menolak target produksi. Cara pakai: `docs/ai/ENV_SETUP.md` § 9.
+- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada 5a50e43 (rombak desain v2,
+  Guide, Dhana, Lapor bug, login baru). Commit sesudahnya belum di-push sampai pemilik meminta.
+- **Pekerjaan berikutnya, berurutan:**
+  1. Fondasi visual sesuai `docs/ai/REFERENSI_DESAIN_V3.md` (disetujui 2026-11-15: shadcn di mana ada,
+     Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.
+  2. Fitur khusus enam departemen sesuai `docs/ai/FITUR_DEPARTEMEN.md` (keputusan pemilik; jangan
+     ditanyakan ulang). Urutan: Internal, Eksternal, Kaderisasi, Minat dan Bakat, Kominfo, RnD.
+- **Progres desain v3 (2026-11-15), semua sudah di-commit lokal:**
+  - Kerangka `dashboard-01` untuk semua halaman: `components/layout/AppShell.tsx`, `AppSidebar.tsx`,
+    `SiteHeader.tsx` di atas `components/ui/sidebar.tsx`. Test id lama dipertahankan (ADR-065).
+  - Beranda baru: kartu ringkasan per peran (`app/api/dashboard/ringkasan.ts`), grafik aktivitas, daftar
+    kerja bertab, strip kendala kritis. Harness tanpa login: `/qa/beranda`, `/qa/beranda?role=ANGGOTA`,
+    `/qa/beranda?kosong=1`, dan `/qa/sidebar?role=KETUA`.
+  - Primitif: StatusPill outline berikon, kartu dan dialog bersudut 12 px, tombol dan kolom isian 8 px,
+    token `--border-control` (garis kolom isian lebih lembut, tetap 3:1 dan diaudit `a11y-kontras`),
+    `components/layout/PageHeader.tsx`.
+  - Sudah dicek: 14 halaman asli sebagai Kadept di 1440 px (tanpa luapan, breadcrumb benar); Beranda di
+    1440/768/390 px, terang dan gelap.
+  - Gantt bergaya snippet pemilik (jalur lembut, progres pekat, pil "Hari ini") dan pemilih tanggal-jam
+    di form peminjaman ruangan (harness `/qa/gantt`, `/qa/ruangan`).
+  - **Belum:** pola per halaman lain di REFERENSI_DESAIN_V3 §B7 sampai §C14 (approval dengan panel detail,
+    verifikasi nota dua panel, peek Kanban, dst.). Halaman-halaman itu baru mewarisi kerangka dan primitif. Perlu DB uji berisi data
+    (`seed:demo`) supaya bisa dilihat dalam keadaan terisi. E2E belum dijalankan terhadap kerangka baru.
+- **DB uji siap:** `.env.test` lengkap (host pooler `aws-1-ap-southeast-2`), 60 migrasi, `db:test` 43/43 (DB uji di-reset dari kosong 2026-11-16; data sintetis Kaderisasi ikut terhapus, akun uji dibuat ulang).
+  Server dev ke DB uji: `NEXT_DIST_DIR=.next-uji npm run uji -- npx next dev -p 3100` (Next menambah
+  `.next-uji/types` ke `tsconfig.json`; kembalikan dengan `git checkout -- tsconfig.json`). Akun uji Internal
+  di DB uji: `e2e-int-kadept@uji.test`, `e2e-int-anggota@uji.test` (password sama dengan akun e2e lain).
+- **Progres fitur departemen:**
+  - **Internal selesai** (ADR-066, migrasi 055): `/ruang/internal` (aspirasi, evaluasi rapat, info lomba +
+    ekspor Excel, wisudawan) dan form publik `/aspirasi`. Diuji ujung-ke-ujung di DB uji.
+  - **Eksternal selesai** (ADR-067, migrasi 056): `/ruang/eksternal` (perusahaan + bukti kampus tervalidasi,
+    rekomendasi sponsor wajib bukti, arsip proposal, kerangka generator proposal). Akun uji di DB uji:
+    `e2e-eks-kadept@uji.test`, `e2e-eks-anggota@uji.test`. DB uji kini punya bucket `private` dan `public`.
+  - **Kaderisasi selesai** (ADR-068, migrasi 057): `/ruang/kaderisasi` (arsip kajian + form survei kategori
+    Kajian, isu nasional dari RSS media, rekap evaluasi proker KT1/LK, data mahasiswa + impor Excel). Wisudawan
+    Internal kini bertanda "Terdata di Kaderisasi" (tanpa membuka NIM). Akun uji: `e2e-kad-kadept@uji.test`,
+    `e2e-kad-anggota@uji.test`. DB uji berisi 179 mahasiswa **sintetis** dan dua proker KAD sintetis berevaluasi.
+  - **Minat dan Bakat selesai** (ADR-069, migrasi 058): `/ruang/minat-bakat` (lomba non-akademik memakai panel
+    lomba, data bakat + tindak lanjut + ekspor Excel) dan form publik `/bakat?angkatan=2024`. Akun uji:
+    `e2e-mikat-kadept@uji.test`, `e2e-mikat-anggota@uji.test`.
+  - **Kominfo selesai** (ADR-070, migrasi 059): `/ruang/kominfo` (ide konten dari RSS teknologi + papan jadwal,
+    kalender hari penting berisi SKB 2027 + konten terjadwal, aset) dan `/aset` untuk semua pengurus (menu
+    Bantuan). Akun uji: `e2e-kom-kadept@uji.test`, `e2e-kom-anggota@uji.test`. Pembaca RSS bersama di
+    `lib/radar/rss.ts`.
+  - **RnD selesai** (ADR-071, migrasi 060): `/ruang/riset` (mentoring 1 lomba/bulan, H-15 dicek aplikasi dan
+    trigger DB; topik FGD dari berita teknologi; penyelenggara tepercaya). **Keenam Ruang Departemen selesai.**
+  - Akun uji semua departemen: `npm run uji -- npm run seed:akun-departemen` (daftar di `docs/ai/AKUN_UJI.md`).
+  - DB Testing (Sydney) dijeda otomatis Supabase setelah sepekan tidak dipakai; aktifkan lagi dari dashboard
+    atau MCP `restore_project`. Batas akun gratis: 2 proyek aktif.
+  - **Migrasi 055–060 SUDAH diterapkan ke produksi (2026-11-28, izin pemilik).** Backup JSON sebelum migrasi:
+    `D:\Software\HMIF_Centerackup-db6-11-28-sebelum-migrasi-055-060\` (di luar repo). Terverifikasi: 65 migrasi
+    tercatat, 17 tabel baru ber-RLS, 29 trigger audit, isian awal SKB 2027 dan penyelenggara tepercaya.
+  - **Sisa sebelum dipakai di produksi:** (1) push + merge branch kerja ke `main` supaya Vercel memakai kode baru,
+    (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel, tanpa itu form aspirasi menolak, (3) impor
+    `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel di Ruang Kaderisasi.
+  - Berikutnya: Radar AI (pencarian kandidat perusahaan, sponsor, lomba lewat AI → validator → antrean
+    "Kandidat AI"), generator proposal Word (menunggu contoh), pola per halaman §B7–C14, E2E menyeluruh.
+  - Tabel di Ruang Departemen: bingkai gulir tabel wajib `relative` (span `sr-only` absolut di kepala tabel
+    lolos dari pemotongan dan melebarkan halaman di 768 px; sudah diperbaiki di semua panel departemen).
+- **Catatan:** `npm run verify` memuat tes yang menyentuh DB dan storage sungguhan
+  (`lib/db/__tests__/audit-context`, `lib/auth/__tests__/session`, `lib/storage/__tests__/adapter`). Itu
+  sudah begitu sejak awal; kadang gagal karena jaringan dan lulus saat diulang.
+- **Masih ditunggu dari pemilik:** file aset Kominfo, contoh Word proposal sponsor/studi banding/company
+  visit.
+- **Aturan yang tetap berlaku:** commit tanpa atribusi atau co-author AI; Node 22 (Node 20 membuat tes
+  gagal palsu); `npm run verify` hijau sebelum commit; dokumen produk beku tidak diubah; data pribadi
+  (aspirasi, data mahasiswa, bakat) tidak dikirim ke AI; Excel data mahasiswa tidak di-commit.
+
 ## 1. Keadaan per 2026-09-27
 
 Project berjalan **mode single-agent** (sebelumnya dua-lane data+ui). Konsolidasi

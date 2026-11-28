@@ -73,6 +73,10 @@ const ATURAN: Aturan[] = [
 
   // Upload — ADR-014
   { nama: 'MAX_UPLOAD_BYTES', wajib: true, jenis: 'angka' },
+
+  // Departemen Internal — ADR-066. Tanpa kunci ini form aspirasi menolak kiriman.
+  { nama: 'ASPIRASI_KUNCI', wajib: false, rahasia: true,
+    catatan: '32 byte acak base64 untuk menyandikan aspirasi; HILANG = aspirasi lama tidak terbaca' },
 ];
 
 /** Membaca .env.local tanpa dependency. Mendukung komentar, kutip, dan nilai kosong. */

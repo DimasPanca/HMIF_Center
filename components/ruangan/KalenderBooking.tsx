@@ -253,6 +253,7 @@ function Kalender({
         open={form}
         onOpenChange={setForm}
         ruangan={ruangan}
+        booking={booking}
         tanggalAwal={pilih ?? (hariIni.startsWith(bulan) ? hariIni : `${bulan}-01`)}
         bolehSurat={izin.buatSurat}
         onTersimpan={() => router.refresh()}

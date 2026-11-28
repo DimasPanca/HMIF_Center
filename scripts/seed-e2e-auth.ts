@@ -24,6 +24,7 @@ import path from 'node:path';
 import postgres from 'postgres';
 
 import { AKUN, NAMA_PERIODE_UJI, PASSWORD_UJI, type AkunUji } from '../e2e/fixtures/akun';
+import { tolakBilaProduksi } from './jaga-produksi';
 
 const AKAR = path.resolve(import.meta.dirname, '..');
 const NL = '\n';
@@ -61,6 +62,8 @@ async function main(): Promise<void> {
     );
     process.exit(1);
   }
+
+  tolakBilaProduksi('seed:e2e-auth', env);
 
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = env.SUPABASE_SECRET_KEY;

@@ -88,6 +88,8 @@ export const PASANGAN: Pasangan[] = [
     latar,
     min: 3 as const,
   })),
+  // Batas kolom isian dan tombol sekunder (non-teks) di atas seluruh latar permukaan.
+  ...LATAR_UMUM.map((latar) => ({ depan: 'border-control', latar, min: 3 as const })),
 ];
 
 export interface HasilKontras extends Pasangan {

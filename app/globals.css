@@ -61,6 +61,9 @@
   --border-subtle:  #EEF0F3;
   --border-default: #E2E6EC;
   --border-strong:  #C7CED9;
+  /* Batas kolom isian & tombol sekunder: 3:1 di atas semua latar (WCAG 1.4.11), lebih lembut
+     daripada --text-tertiary yang dipakai sebelumnya (ADR-065). */
+  --border-control: #7F899C;
   --border-focus:   #1E90FF;
 
   /* Brand */
@@ -107,6 +110,7 @@
   --border-subtle:  #131B2E;
   --border-default: #1D2741;
   --border-strong:  #2C3858;
+  --border-control: #66728A;
   --border-focus:   #1E90FF;
 
   /* Brand */
@@ -167,7 +171,8 @@
   --gantt-hari-h: #FFFFFF;
   --gantt-hari-h-ring: rgba(255, 255, 255, 0.9);
   --gantt-connector: rgba(17, 28, 68, 0.25);
-  --gantt-bar-opacity: 0.85;
+  /* Desain v3 (snippet pemilik): batang = jalur warna lembut, progres = isian pekat. */
+  --gantt-bar-opacity: 0.26;
   --gantt-progress-opacity: 1;
 
   /* Alias kompatibilitas untuk pemakai token scaffold sebelum T-073. */
@@ -340,7 +345,7 @@
   }
 
   .hmif-gantt-bar:hover .hmif-gantt-bar-body {
-    opacity: 1;
+    opacity: 0.4;
   }
 
   .hmif-gantt-bar:hover .hmif-gantt-bar-focus {
@@ -374,6 +379,15 @@
   .hmif-gantt {
     --gantt-label-width: 140px;
   }
+}
+
+/* ADR-065: halaman kini berada di dalam panel isi (SidebarInset) yang sudah setinggi layar.
+ * `min-h-dvh` lama di `<main>` akan membuat setiap halaman bisa digulir setinggi header. */
+[data-slot="isi-halaman"] main {
+  min-height: 0;
+}
+[data-slot="isi-halaman"] > main {
+  flex: 1 1 auto;
 }
 
 .tabular {

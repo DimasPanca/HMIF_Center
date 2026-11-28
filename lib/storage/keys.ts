@@ -89,14 +89,19 @@ function aman(segmen: string, nama: string): string {
  * Nama fungsi mengikuti isi, bukan lokasi: `notaMaster` bukan `privateNota`.
  * Dengan begitu pemanggil tidak perlu tahu bucket mana pun.
  */
+export type EkstensiAset = 'png' | 'jpg' | 'webp' | 'svg' | 'pdf' | 'zip' | 'ttf' | 'otf';
+
 export const keys = {
   // --- Nota (SYSTEM_DESIGN §12.2) -----------------------------------------
   /** MASTER — hanya untuk unduhan, tidak pernah untuk ditampilkan (INV-19). */
   //  Ekstensi mengikuti jenis hasil sniffing server (T-098): master lazimnya
   //  JPEG, WebP bila sumbernya bertransparansi (I8).
-  notaMaster: (uuid: string, ekstensi: EkstensiGambar = 'webp'): string => `nota/master/${aman(uuid, 'uuid')}.${ekstensi}`,
-  notaPreview: (uuid: string, ekstensi: EkstensiGambar = 'webp'): string => `nota/preview/${aman(uuid, 'uuid')}.${ekstensi}`,
-  notaThumb: (uuid: string, ekstensi: EkstensiGambar = 'webp'): string => `nota/thumb/${aman(uuid, 'uuid')}.${ekstensi}`,
+  notaMaster: (uuid: string, ekstensi: EkstensiGambar = 'webp'): string =>
+    `nota/master/${aman(uuid, 'uuid')}.${ekstensi}`,
+  notaPreview: (uuid: string, ekstensi: EkstensiGambar = 'webp'): string =>
+    `nota/preview/${aman(uuid, 'uuid')}.${ekstensi}`,
+  notaThumb: (uuid: string, ekstensi: EkstensiGambar = 'webp'): string =>
+    `nota/thumb/${aman(uuid, 'uuid')}.${ekstensi}`,
 
   // --- Identitas ----------------------------------------------------------
   /** Tanda tangan. Privat: gambar tanda tangan orang adalah data pribadi. */
@@ -124,9 +129,24 @@ export const keys = {
     `kendala/${aman(kendalaId, 'kendalaId')}/${aman(lampiranId, 'lampiranId')}.${aman(ekstensi, 'ekstensi')}`,
 
   // --- Berkas jawaban formulir (ADR-038) — PRIVAT, bukan di PREFIX_PUBLIK ---
+  /** Arsip proposal Departemen Eksternal (ADR-067). Privat. */
+  arsipProposal: (arsipId: string, ekstensi: 'pdf' | 'docx'): string =>
+    `arsip-proposal/${aman(arsipId, 'arsipId')}.${ekstensi}`,
+  /** Arsip kajian Departemen Kaderisasi (ADR-068). Privat. */
+  arsipKajian: (kajianId: string, ekstensi: 'pdf' | 'docx'): string =>
+    `arsip-kajian/${aman(kajianId, 'kajianId')}.${ekstensi}`,
+  /** Aset desain Kominfo (ADR-070): logo, templat, font. Privat; diunduh lewat rute berizin. */
+  asetDesain: (asetId: string, ekstensi: EkstensiAset): string =>
+    `aset-desain/${aman(asetId, 'asetId')}.${ekstensi}`,
   /** Lampiran tangkapan layar laporan bug (ADR-060) — privat, hanya pelapor & Admin. */
-  laporanBug: (laporanId: string, ekstensi: EkstensiGambar): string => `laporan-bug/${aman(laporanId, 'laporanId')}.${ekstensi}`,
-  formBerkas: (formId: string, responsId: string, berkasId: string, ekstensi: 'jpg' | 'png' | 'webp' | 'pdf'): string =>
+  laporanBug: (laporanId: string, ekstensi: EkstensiGambar): string =>
+    `laporan-bug/${aman(laporanId, 'laporanId')}.${ekstensi}`,
+  formBerkas: (
+    formId: string,
+    responsId: string,
+    berkasId: string,
+    ekstensi: 'jpg' | 'png' | 'webp' | 'pdf',
+  ): string =>
     `form/${aman(formId, 'formId')}/${aman(responsId, 'responsId')}/${aman(berkasId, 'berkasId')}.${ekstensi}`,
 
   // --- Template dan aset ---------------------------------------------------
@@ -140,7 +160,10 @@ export const keys = {
   backupPrefix: (backupId: string): string => `backup/${aman(backupId, 'backupId')}/`,
   /** Berkas bundel backup (T-110), `jalur` relatif seperti `modules/rab.json` — setiap segmen diperiksa. */
   backupBerkas: (backupId: string, jalur: string): string =>
-    `backup/${aman(backupId, 'backupId')}/${jalur.split('/').map((s) => aman(s, 'jalur')).join('/')}`,
+    `backup/${aman(backupId, 'backupId')}/${jalur
+      .split('/')
+      .map((s) => aman(s, 'jalur'))
+      .join('/')}`,
   prefixBackup: 'backup/',
 
   // --- Prefix untuk list() -------------------------------------------------

@@ -42,6 +42,7 @@ import { AKAR, DOMAIN_DEMO, PASSWORD_DEMO, langkah, log, muatEnv, ok, type Sql }
 import { cekBentrokKalender, jalankanProker, pulihkanProker } from './demo/proker';
 import { isiSurat, unggahTandaTangan } from './demo/surat';
 import { ROSTER, emailDemo } from './demo/roster';
+import { tolakBilaProduksi } from './jaga-produksi';
 
 const argv = process.argv.slice(2).filter((a) => a !== '--');
 const arg = (nama: string, bawaan: string): string => {
@@ -57,6 +58,7 @@ async function main(): Promise<number> {
     log('\n  Menolak berjalan dengan NODE_ENV=production.\n');
     return 1;
   }
+  tolakBilaProduksi(argv.includes('--hapus') ? 'seed:demo:hapus' : 'seed:demo', env);
   const baseUrl = arg('--url', env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
   const koneksi = env.DIRECT_URL || env.DATABASE_URL;
   if (!koneksi) throw new Error('DIRECT_URL/DATABASE_URL belum diisi. Jalankan: npm run check:env');

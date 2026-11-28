@@ -64,6 +64,14 @@ const RUTE_PUBLIK = [
   // tetap menuntut sesi di dalam route/halamannya sendiri.
   '/f',
   '/api/f',
+
+  // Aspirasi KBM Informatika (ADR-066): sengaja tanpa akun supaya pengirim anonim. Yang menjaga
+  // adalah validasi server, pembatas laju per hash IP, dan perangkap bot.
+  '/aspirasi',
+  '/api/aspirasi',
+  // Pendataan bakat (ADR-069): form publik tanpa akun, disebar per angkatan.
+  '/bakat',
+  '/api/bakat',
 ];
 
 /**

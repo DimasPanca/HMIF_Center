@@ -61,11 +61,11 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
         id={inputId}
         data-slot="input"
         className={cn(
-          'h-[34px] w-full min-w-0 rounded-sm border border-[var(--text-tertiary)] bg-[var(--bg-panel)] px-3 py-1 text-[14px] leading-5 text-[var(--text-primary)] tabular-nums outline-none',
+          'h-[34px] w-full min-w-0 rounded-md border border-[var(--border-control)] bg-[var(--bg-panel)] px-3 py-1 text-[14px] leading-5 text-[var(--text-primary)] tabular-nums outline-none',
           'placeholder:text-[var(--text-secondary)] hover:border-[var(--text-secondary)] active:border-[var(--border-focus)]',
           'focus-visible:border-[var(--border-focus)] focus-visible:ring-3 focus-visible:ring-[var(--border-focus)]',
           'aria-[invalid=true]:border-[var(--danger)] focus-visible:aria-[invalid=true]:border-[var(--danger)]',
-          'disabled:cursor-not-allowed disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-secondary)] disabled:hover:border-[var(--text-tertiary)]',
+          'disabled:cursor-not-allowed disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-secondary)] disabled:hover:border-[var(--border-control)]',
           'transition-[border-color,box-shadow,background-color] duration-fast ease-out motion-reduce:transition-none',
           className,
         )}

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { Sidebar } from '@/components/layout/Sidebar';
+import { AppShell } from '@/components/layout/AppShell';
 import { ROLES, type RoleCode } from '@/lib/auth/permissions';
 
 interface PageProps {
@@ -22,7 +22,7 @@ export default async function SidebarHarness({ searchParams }: PageProps) {
   const fakta = { kodeDepartemen: q.kode ? [q.kode.toUpperCase()] : [], panitia: q.panitia === '1' };
 
   return (
-    <Sidebar
+    <AppShell
       email="harness@uji.test"
       fakta={fakta}
       jumlahApproval={{ proker: 3, surat: 7, nota: 4 }}
@@ -35,6 +35,6 @@ export default async function SidebarHarness({ searchParams }: PageProps) {
         <h1 className="text-xl font-semibold">Harness sidebar</h1>
         <p className="mt-2 text-[13px] text-secondary">Role: {roles.join(', ') || 'tanpa role'}</p>
       </main>
-    </Sidebar>
+    </AppShell>
   );
 }

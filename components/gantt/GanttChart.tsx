@@ -629,7 +629,7 @@ function GanttChartGrafik({
       data-total-row-count={virtualRows.totalCount}
       data-virtual-buffer={VIRTUAL_ROW_BUFFER}
       className={cn(
-        'hmif-gantt relative isolate w-full overflow-hidden rounded-sm border border-default bg-panel text-primary shadow-sm',
+        'hmif-gantt relative isolate w-full overflow-hidden rounded-xl border border-default bg-panel text-primary',
         className,
       )}
       aria-label={ariaLabel}

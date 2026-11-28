@@ -242,3 +242,38 @@ menggarap halaman**, karena gejalanya bukan error melainkan halaman kosong.
 5. **Setiap view baru wajib `WITH (security_invoker = true)`.** Tanpa itu view
    berjalan dengan hak pemiliknya dan menembus seluruh policy.
    `npm run rls:coverage` menggagalkan build bila ada view yang melanggar.
+
+---
+
+## 9. Database uji (`.env.test`)
+
+Sejak 2026-11-03 proyek Supabase di `.env.local` (`szashcqawyhpvlvdtskq`) berisi **data aktual**. Semua
+pengujian yang menulis data berjalan ke proyek terpisah **"Testing"** (`qkveiekmmfyaqtotlmmb`, region
+ap-southeast-2) lewat berkas `.env.test` (di-gitignore oleh `.env.*`).
+
+**Mengisi `.env.test`** (sekali saja; berkasnya sudah dibuat dari `.env.local` dengan kunci Supabase/DB
+diarahkan ke proyek Testing):
+
+1. `DATABASE_URL` dan `DIRECT_URL`: dari dashboard proyek Testing > **Connect**, salin *Transaction pooler*
+   (port 6543) dan *Session pooler* (port 5432). Ganti `ISI_PASSWORD_DB` dengan password database proyek
+   Testing. Bila host di dashboard berbeda dari isian awal, pakai host dari dashboard.
+2. `SUPABASE_SECRET_KEY`: Project Settings > **API Keys** > Secret keys (`sb_secret_...`).
+
+**Memakainya:** awali perintah dengan `npm run uji --`.
+
+```bash
+npm run uji -- npm run db:reset          # bangun ulang schema dari migrasi
+npm run uji -- npm run seed:e2e-auth     # akun uji e2e
+npm run uji -- npm run db:test           # test SQL + RLS
+npm run uji -- npm run test:e2e -- --workers=1
+npm run uji -- npm run dev               # dev server yang memakai DB uji
+```
+
+Skrip repo, tes e2e, dan Next.js mendahulukan `process.env` di atas `.env.local`, jadi nilai `.env.test`
+yang dipakai. Sebelum `test:e2e`, matikan dev server lain: Playwright memakai ulang server yang sudah
+hidup, dan server itu memuat `.env.local`.
+
+**Pengaman produksi** (`scripts/jaga-produksi.ts`): `db:reset`, `db:test`, `seed:e2e-auth`,
+`seed:e2e-proker`, `seed:demo`, dan `test:e2e` berhenti dengan pesan "DITOLAK" bila targetnya proyek
+produksi. `npm run uji` juga menolak bila `.env.test` masih berisi placeholder `ISI_` atau menunjuk
+produksi. `db:migrate` tetap boleh ke produksi, tetapi hanya setelah migrasinya lulus di DB uji.
