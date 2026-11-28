@@ -30,8 +30,8 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   pemilik; backup JSON sebelum bersih di luar repo, `D:\Software\HMIF_Center\backup-db\`). Semua uji
   yang menulis data berjalan ke proyek Supabase **"Testing"** lewat `npm run uji -- <perintah>`.
   Skrip uji menolak target produksi. Cara pakai: `docs/ai/ENV_SETUP.md` § 9.
-- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada 5a50e43 (rombak desain v2,
-  Guide, Dhana, Lapor bug, login baru). Commit sesudahnya belum di-push sampai pemilik meminta.
+- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada b6e4f05 (2026-11-28: desain v3 + keenam
+  Ruang Departemen), deploy Vercel sukses. Commit sesudahnya belum di-push sampai pemilik meminta.
 - **Pekerjaan berikutnya, berurutan:**
   1. Fondasi visual sesuai `docs/ai/REFERENSI_DESAIN_V3.md` (disetujui 2026-11-15: shadcn di mana ada,
      Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.
@@ -82,8 +82,7 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Migrasi 055–060 SUDAH diterapkan ke produksi (2026-11-28, izin pemilik).** Backup JSON sebelum migrasi:
     `D:\Software\HMIF_Centerackup-db6-11-28-sebelum-migrasi-055-060\` (di luar repo). Terverifikasi: 65 migrasi
     tercatat, 17 tabel baru ber-RLS, 29 trigger audit, isian awal SKB 2027 dan penyelenggara tepercaya.
-  - **Sisa sebelum dipakai di produksi:** (1) push + merge branch kerja ke `main` supaya Vercel memakai kode baru,
-    (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel, tanpa itu form aspirasi menolak, (3) impor
+  - **Kode sudah di `main` dan ter-deploy (b6e4f05).** Sisa sebelum dipakai penuh: (1) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel, tanpa itu form aspirasi menolak, (2) impor
     `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel di Ruang Kaderisasi.
   - Berikutnya: Radar AI (pencarian kandidat perusahaan, sponsor, lomba lewat AI → validator → antrean
     "Kandidat AI"), generator proposal Word (menunggu contoh), pola per halaman §B7–C14, E2E menyeluruh.
