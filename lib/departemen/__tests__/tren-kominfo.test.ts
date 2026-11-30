@@ -53,6 +53,14 @@ describe('topikRamai', () => {
     expect(t.map((x) => x.topik.toLowerCase())).not.toContain('kebocoran');
     expect(t.map((x) => x.topik.toLowerCase())).not.toContain('cabai');
   });
+  it('ejaan tampil diambil dari kata utuh, bukan potongan kata lain', () => {
+    const t = topikRamai(
+      [b('Suasana Ramai di Pameran AI', 'A'), b('AI Baru dari Google', 'B'), b('Startup AI Lokal Tumbuh', 'C')],
+      8,
+      3,
+    );
+    expect(t[0]!.topik).toBe('AI');
+  });
   it('ambang dua judul menangkap topik yang lebih kecil', () => {
     expect(topikRamai(berita, 8, 2).some((x) => /gemini/i.test(x.topik))).toBe(true);
   });

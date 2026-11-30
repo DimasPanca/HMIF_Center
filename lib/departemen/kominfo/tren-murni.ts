@@ -95,7 +95,7 @@ const KATA_HENTI = new Set(
   bikin rilis merilis hadir luncurkan meluncurkan diluncurkan kembangkan mengembangkan berhasil bantah sebut
   disebut awas mau ingin begini ilmuwan peneliti terkait usai jadi dapat kena diduga ungkap mengungkap
   bakal tetap nih loh dong gak nggak cek lihat tips cara-cara gratis diskon promo juta miliar triliun ribu
-  main lalu hidup sambil rela demi lagi viral`.split(/\s+/),
+  main lalu hidup sambil rela demi lagi viral pusat foto video`.split(/\s+/),
 );
 
 const token = (judul: string) =>
@@ -112,7 +112,10 @@ const kataBerarti = (t: string) =>
 
 /** Frasa sesuai ejaan aslinya di judul (untuk tampilan), atau versi huruf kecil bila tidak ketemu. */
 function ejaanAsli(frasa: string, judul: string[]): string {
-  const re = new RegExp(frasa.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'i');
+  const re = new RegExp(
+    `(?<![\\p{L}\\p{N}])${frasa.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`,
+    'iu',
+  );
   for (const j of judul) {
     const m = j.match(re);
     if (m) return m[0];

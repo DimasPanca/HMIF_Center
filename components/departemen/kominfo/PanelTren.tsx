@@ -110,7 +110,7 @@ export function PanelTren({ bolehTulis, onJadikanIde }: { bolehTulis: boolean; o
   if (muat && !tren) {
     return (
       <p role="status" className="rounded-xl border border-default bg-panel px-4 py-6 text-[13px] text-secondary">
-        Memuat tren hari ini…
+        Memuat tren hari ini. Pertama kali bisa sampai 20 detik karena server mengambil beberapa sumber sekaligus…
       </p>
     );
   }
