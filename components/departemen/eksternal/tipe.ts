@@ -21,6 +21,8 @@ export interface MitraTampil {
   tanggal_kunjungan: string | null;
   untuk_comvis: boolean;
   untuk_sponsor: boolean;
+  /** KANDIDAT_AI = ditemukan radar otomatis dari berita (ADR-075). */
+  asal: 'MANUAL' | 'KANDIDAT_AI';
   periode_lalu: boolean;
   bukti: BuktiTampil[];
 }

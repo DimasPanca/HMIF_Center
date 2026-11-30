@@ -80,6 +80,8 @@ export interface Mitra {
   tanggal_kunjungan: string | null;
   untuk_comvis: boolean;
   untuk_sponsor: boolean;
+  /** MANUAL = isian pengurus; KANDIDAT_AI = ditemukan radar otomatis (ADR-075). */
+  asal: 'MANUAL' | 'KANDIDAT_AI';
   periode_lalu: boolean;
   bukti: Bukti[];
 }
@@ -91,9 +93,9 @@ export async function daftarMitra(konteks: Konteks): Promise<Mitra[] | null> {
     (Omit<Mitra, 'bukti' | 'tanggal_kunjungan'> & { tanggal_kunjungan: Date | null })[]
   >`
     SELECT id::text, nama, lokasi, bidang, situs, narahubung, catatan, status, tanggal_kunjungan, untuk_comvis, untuk_sponsor,
-           (periode_id <> ${konteks.periodeId}::uuid) AS periode_lalu
+           asal, (periode_id <> ${konteks.periodeId}::uuid) AS periode_lalu
     FROM mitra_perusahaan
-    WHERE periode_id = ${konteks.periodeId}::uuid OR status = 'DIKUNJUNGI'
+    WHERE (periode_id = ${konteks.periodeId}::uuid OR status = 'DIKUNJUNGI') AND asal <> 'DITOLAK'
     ORDER BY (status = 'DIKUNJUNGI') DESC, tanggal_kunjungan DESC NULLS LAST, nama
     LIMIT 1000`;
   const ids = baris.map((b) => b.id);
@@ -192,8 +194,13 @@ export async function hapusMitra(tx: TxKlien, konteks: Konteks, id: string): Pro
   if (tolak) return tolak;
   if (!z.uuid().safeParse(id).success)
     return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Perusahaan tidak ditemukan.' };
+  // Temuan radar (ADR-075) ditandai DITOLAK, tidak dihapus, supaya radar tidak memunculkannya lagi.
+  const ditolak = await tx.$executeRaw`
+    UPDATE mitra_perusahaan SET asal = 'DITOLAK'
+    WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid AND asal = 'KANDIDAT_AI'`;
   const n =
-    await tx.$executeRaw`DELETE FROM mitra_perusahaan WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid`;
+    ditolak ||
+    (await tx.$executeRaw`DELETE FROM mitra_perusahaan WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid`);
   return n
     ? { ok: true, nilai: null }
     : { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Perusahaan tidak ditemukan di periode ini.' };
