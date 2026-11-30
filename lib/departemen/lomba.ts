@@ -147,8 +147,8 @@ export async function hapusLomba(tx: TxKlien, konteks: Konteks, id: string): Pro
   if (!z.uuid().safeParse(id).success)
     return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Lomba tidak ditemukan.' };
   const [b] = await tx.$queryRaw<
-    { jenis: JenisLomba }[]
-  >`SELECT jenis FROM lomba WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid`;
+    { jenis: JenisLomba; status: Lomba['status'] }[]
+  >`SELECT jenis, status FROM lomba WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid`;
   if (!b) return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Lomba tidak ditemukan.' };
   if (!bolehTulisLomba(await subjekDari(konteks), b.jenis))
     return {
@@ -156,9 +156,16 @@ export async function hapusLomba(tx: TxKlien, konteks: Konteks, id: string): Pro
       kode: 'DILARANG',
       pesan: 'Departemen Anda tidak mengelola daftar lomba ini.',
     };
-  await tx.$executeRaw`DELETE FROM lomba WHERE id = ${id}::uuid`;
+  // Temuan radar otomatis tidak dihapus melainkan ditandai DITOLAK, supaya putaran radar berikutnya
+  // tidak memasukkannya lagi (ADR-073). Baris DITOLAK tidak tampil di daftar.
+  if (b.status === 'KANDIDAT_AI') await tx.$executeRaw`UPDATE lomba SET status = 'DITOLAK' WHERE id = ${id}::uuid`;
+  else await tx.$executeRaw`DELETE FROM lomba WHERE id = ${id}::uuid`;
   return { ok: true, nilai: null };
 }
+
+/** Siapa yang boleh menjalankan radar lomba: pengurus departemen yang mengelola salah satu jenis lomba. */
+export const bolehRadarLomba = (s: SubjekAkses) =>
+  bolehTulisLomba(s, 'AKADEMIK') || bolehTulisLomba(s, 'NON_AKADEMIK');
 
 /**
  * "Cek sumber": server membuka tautan dan mencari nama penyelenggara (bila diisi, kalau tidak

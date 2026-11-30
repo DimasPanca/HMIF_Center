@@ -11,9 +11,11 @@ import {
   ExternalLink,
   Pencil,
   Plus,
+  Radar,
   ScanSearch,
   Trophy,
   Trash2,
+  X,
 } from 'lucide-react';
 
 import { DeadlineBadge } from '@/components/shared/DeadlineBadge';
@@ -44,6 +46,14 @@ import { panggil } from './aksi';
 interface Validasi {
   putusan: 'LULUS' | 'PERLU_CEK_MANUAL' | 'DITOLAK';
   alasan: { pesan: string }[];
+  /** Diisi radar otomatis (ADR-073): situs asal, mis. "infolomba.id". */
+  asal?: string;
+}
+
+interface RingkasRadar {
+  baru: number;
+  ditemukan: number;
+  sumberGagal: string[];
 }
 
 export interface LombaTampil {
@@ -234,6 +244,18 @@ function StatusSumber({ l }: { l: LombaTampil }) {
       </Badge>
     );
   }
+  if (l.status === 'KANDIDAT_AI') {
+    return (
+      <Badge
+        variant="outline"
+        tone="info"
+        title={l.validasi?.alasan.map((a) => a.pesan).join(' ') || undefined}
+      >
+        <Radar data-slot="badge-icon" aria-hidden="true" />
+        Otomatis{l.validasi?.asal ? ` · ${l.validasi.asal}` : ''}
+      </Badge>
+    );
+  }
   if (!l.validasi) return <Badge variant="outline">Belum dicek</Badge>;
   const v = l.validasi;
   const tone = v.putusan === 'LULUS' ? 'success' : v.putusan === 'DITOLAK' ? 'danger' : 'warning';
@@ -275,12 +297,30 @@ export function PanelLomba({
   const [sibuk, setSibuk] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
 
+  const [info, setInfo] = useState<string | null>(null);
+
   async function aksi(id: string, jalur: string, method: 'POST' | 'DELETE') {
     setSibuk(`${id}:${jalur}`);
     setPesan(null);
     const h = await panggil<Validasi>(`/api/lomba/${id}${jalur}`, method);
     setSibuk(null);
     if (!h.ok) setPesan(h.pesan);
+    router.refresh();
+  }
+
+  async function cariOtomatis() {
+    setSibuk('radar');
+    setPesan(null);
+    setInfo(null);
+    const h = await panggil<RingkasRadar>('/api/lomba/radar', 'POST');
+    setSibuk(null);
+    if (!h.ok) return setPesan(h.pesan);
+    const r = h.data;
+    setInfo(
+      r.baru > 0
+        ? `${r.baru} lomba baru ditambahkan dari ${r.ditemukan} temuan. Cek bulan lain bila tenggatnya bukan bulan ini.`
+        : `Tidak ada lomba baru (${r.ditemukan} temuan sudah ada di daftar).`,
+    );
     router.refresh();
   }
 
@@ -320,13 +360,40 @@ export function PanelLomba({
             </a>
           </Button>
           {bolehTulis ? (
-            <Button size="sm" onClick={() => setForm('baru')} data-testid="lomba-tambah">
-              <Plus aria-hidden="true" />
-              Tambah lomba
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                loading={sibuk === 'radar'}
+                onClick={() => void cariOtomatis()}
+                title="Ambil lomba terbaru dari infolomba.id, Devpost, dan berita"
+                data-testid="lomba-radar"
+              >
+                <Radar aria-hidden="true" />
+                Cari lomba terbaru
+              </Button>
+              <Button size="sm" onClick={() => setForm('baru')} data-testid="lomba-tambah">
+                <Plus aria-hidden="true" />
+                Tambah lomba
+              </Button>
+            </>
           ) : null}
         </div>
       </div>
+      <p className="text-[12px] text-tertiary">
+        Lomba bertanda <span className="font-medium text-secondary">Otomatis</span> diambil sistem setiap hari dari
+        infolomba.id, Devpost, dan berita. Buka tautannya sebelum disebarkan, lalu tandai terverifikasi atau tolak.
+      </p>
+      {sibuk === 'radar' ? (
+        <p role="status" className="text-[13px] text-secondary">
+          Mencari lomba di internet. Biasanya butuh sekitar satu menit…
+        </p>
+      ) : null}
+      {info ? (
+        <p role="status" className="text-[13px] text-success">
+          {info}
+        </p>
+      ) : null}
       {pesan ? (
         <p role="alert" className="text-[13px] text-danger">
           {pesan}
@@ -342,8 +409,8 @@ export function PanelLomba({
             <EmptyTitle>Belum ada lomba bertenggat {namaBulan(bulan)}</EmptyTitle>
             <EmptyDescription>
               {bolehTulis
-                ? 'Tambahkan lomba dari Instagram atau situs resmi penyelenggara. Tempel tautan pendaftarannya.'
-                : 'Pilih bulan lain atau tunggu pengurus menambahkannya.'}
+                ? 'Tekan "Cari lomba terbaru" untuk mengambil dari internet, atau pilih bulan lain.'
+                : 'Pilih bulan lain. Daftar ini diperbarui otomatis setiap hari.'}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -453,12 +520,12 @@ export function PanelLomba({
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          title="Hapus"
-                          aria-label={`Hapus ${l.nama}`}
+                          title={l.status === 'KANDIDAT_AI' ? 'Tolak (tidak akan diambil lagi)' : 'Hapus'}
+                          aria-label={`${l.status === 'KANDIDAT_AI' ? 'Tolak' : 'Hapus'} ${l.nama}`}
                           loading={sibuk === `${l.id}:`}
                           onClick={() => void aksi(l.id, '', 'DELETE')}
                         >
-                          <Trash2 aria-hidden="true" />
+                          {l.status === 'KANDIDAT_AI' ? <X aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
                         </Button>
                       </div>
                     ) : null}

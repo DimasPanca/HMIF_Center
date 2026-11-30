@@ -3,6 +3,7 @@ import { NextResponse, after } from 'next/server';
 import { backupBulanan } from '@/lib/backup/retensi';
 import { cronTerotorisasi, jalankanCronHarian } from '@/lib/cron/harian';
 import { withServiceContext } from '@/lib/db/with-audit-context';
+import { jalankanRadarHarian } from '@/lib/radar/harian';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,8 +25,16 @@ export async function GET(req: Request) {
   // sudah selesai & tercatat; backup bulanan + retensi menyusul setelah respons.
   if (ringkasan.tanggal_1) after(() => backupBulanan());
 
+  // ADR-073: radar otomatis (lomba dari internet, bukti sponsor) berjalan setelah respons; gagalnya
+  // satu radar hanya dicatat ke log dan tidak memengaruhi siklus harian.
+  after(() => jalankanRadarHarian());
+
   return NextResponse.json({
     ok: true,
-    data: { ...ringkasan, backup_bulanan: ringkasan.tanggal_1 ? 'DIJADWALKAN' : 'BUKAN_TANGGAL_1' },
+    data: {
+      ...ringkasan,
+      backup_bulanan: ringkasan.tanggal_1 ? 'DIJADWALKAN' : 'BUKAN_TANGGAL_1',
+      radar: 'DIJADWALKAN',
+    },
   });
 }
