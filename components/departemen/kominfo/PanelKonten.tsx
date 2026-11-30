@@ -39,6 +39,7 @@ import {
   type IdeTampil,
   type StatusKonten,
 } from './FormIde';
+import { PanelTren } from './PanelTren';
 
 export interface BeritaTekno {
   judul: string;
@@ -256,7 +257,7 @@ export function PanelKonten({
   bolehTulis: boolean;
 }) {
   const router = useRouter();
-  const [mode, setMode] = useState<'ide' | 'berita'>('ide');
+  const [mode, setMode] = useState<'tren' | 'ide' | 'berita'>('tren');
   const [cari, setCari] = useState('');
   const [tema, setTema] = useState('');
   const [sumber, setSumber] = useState('');
@@ -311,6 +312,7 @@ export function PanelKonten({
         >
           {(
             [
+              ['tren', 'Lagi tren'],
               ['ide', `Ide konten (${ide.length - batal})`],
               ['berita', `Berita teknologi (${berita.length})`],
             ] as const
@@ -333,7 +335,7 @@ export function PanelKonten({
             </button>
           ))}
         </div>
-        {mode === 'ide' ? (
+        {mode === 'tren' ? null : mode === 'ide' ? (
           bolehTulis ? (
             <Button
               size="sm"
@@ -398,7 +400,9 @@ export function PanelKonten({
         </p>
       ) : null}
 
-      {mode === 'ide' ? (
+      {mode === 'tren' ? (
+        <PanelTren bolehTulis={bolehTulis} onJadikanIde={(awal) => setForm(awal)} />
+      ) : mode === 'ide' ? (
         <div className="grid gap-3 lg:grid-cols-3" data-testid="papan-ide">
           {KOLOM.map(({ status, ikon: Ikon, kosong }) => {
             const isi = ide.filter((i) => i.status === status);
