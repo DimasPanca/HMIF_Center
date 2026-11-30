@@ -110,7 +110,8 @@ const MATRIKS: Record<string, Baris> = {
 
   notulensi:           { ADMIN:'CRUD', KETUA:'CRU',  WAKIL:'CRU',  SEKUM:'CRUD', BENDUM:'R',   KADEPT:'CRU*', ANGGOTA:'R*',  BPH:'R' },
   pengurus:            { ADMIN:'CRUD', KETUA:'R',    WAKIL:'R',    SEKUM:'CRUD', BENDUM:'R',   KADEPT:'R*',   ANGGOTA:'R*',  BPH:'R' },
-  ruangan:             { ADMIN:'CRUD', KETUA:'R',    WAKIL:'R',    SEKUM:'CRUD', BENDUM:'R',   KADEPT:'C*',   ANGGOTA:'',    BPH:'R' },
+  // ADR-072: peminjaman ruangan hanya Sekretaris (Admin tetap sebagai pengelola sistem).
+  ruangan:             { ADMIN:'CRUD', KETUA:'',     WAKIL:'',     SEKUM:'CRUD', BENDUM:'',    KADEPT:'',     ANGGOTA:'',    BPH:'' },
 
   backup:              { ADMIN:'CRUD', KETUA:'R',    WAKIL:'',     SEKUM:'',     BENDUM:'',    KADEPT:'',     ANGGOTA:'',    BPH:'R' },
   audit:               { ADMIN:'R',    KETUA:'R',    WAKIL:'R',    SEKUM:'R',    BENDUM:'R',   KADEPT:'R*',   ANGGOTA:'',    BPH:'R' },

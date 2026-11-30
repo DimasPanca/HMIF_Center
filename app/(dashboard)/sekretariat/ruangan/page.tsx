@@ -14,14 +14,14 @@ interface PageProps {
 }
 
 /**
- * Peminjaman ruangan (T-108, PRD F-14.2, USER_FLOW §9.3). Sekretaris mengelola
- * daftar ruangan; Admin/Sekum/Kadept mencatat peminjaman. Bentrok hanya
- * diperingatkan — keputusan akhir ada di Dekanat.
+ * Peminjaman ruangan (T-108, PRD F-14.2, USER_FLOW §9.3). Sejak ADR-072 hanya
+ * Sekretaris (dan Admin sebagai pengelola sistem) yang membuka halaman ini,
+ * mengelola ruangan, dan mencatat peminjaman. Bentrok hanya diperingatkan —
+ * keputusan akhir ada di Dekanat.
  */
 export default async function PeminjamanRuanganPage({ searchParams }: PageProps) {
   const konteks = await konteksSaatIni();
   if (!konteks?.sesi.isActive || !konteks.periodeId) redirect('/login');
-  // KADEPT memegang `C*` tanpa `R`: ia tetap perlu melihat kalender untuk mengajukan.
   if (!can(konteks.roles, 'ruangan.read') && !can(konteks.roles, 'ruangan.create')) notFound();
 
   const sp = await searchParams;
