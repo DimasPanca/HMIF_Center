@@ -8,7 +8,7 @@
  *   - "Buat Surat Peminjaman Ruangan" membuka form surat 05 yang terisi dari
  *     booking dan menautkan booking_ruangan.surat_id;
  *   - setelah surat terbit, booking menampilkan nomor suratnya;
- *   - Kadept dapat mencatat peminjaman tetapi tidak mengelola ruangan/menghapus;
+ *   - Sejak ADR-072 Kadept dan Anggota tidak punya akses sama sekali (hanya Sekretaris/Admin);
  *     Anggota tidak punya akses.
  *
  * Setiap jalan memakai ruangan bertanda unik, jadi bentrok yang diuji hanya
@@ -177,13 +177,11 @@ test('setelah surat terbit, booking menampilkan nomor suratnya', async ({ browse
   await sekum.context().close();
 });
 
-test('Kadept mencatat tetapi tidak mengelola ruangan; Anggota tidak punya akses', async ({ browser }) => {
+test('Selain Sekretaris tidak punya akses peminjaman ruangan (ADR-072)', async ({ browser }) => {
   const kadept = await sesi(browser, AKUN.kadept);
-  await bukaHalaman(kadept);
-  await expect(kadept.getByTestId('booking-catat')).toBeVisible();
-  await expect(kadept.getByTestId('ruangan-tambah')).toHaveCount(0);
-  await expect(kadept.getByTestId('booking-item').first()).toBeVisible();
-  await expect(kadept.getByTestId('booking-hapus')).toHaveCount(0);
+  const rk = await kadept.goto('/sekretariat/ruangan', { waitUntil: 'load' });
+  expect(rk?.status()).toBe(404);
+  expect((await kadept.request.get('/api/ruangan/booking')).status()).toBe(403);
   expect((await kadept.request.post('/api/ruangan', { data: { nama: 'X' } })).status()).toBe(403);
   await kadept.context().close();
 

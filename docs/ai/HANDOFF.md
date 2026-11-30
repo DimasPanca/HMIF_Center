@@ -22,16 +22,27 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-11-28) — baca ini dulu
+## 0. Keadaan terbaru (2026-11-30) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
+
+- **2026-11-30, di branch, BELUM di-push/merge:** peminjaman ruangan hanya Sekretaris (ADR-072, migrasi
+  061), radar lomba otomatis infolomba.id + Devpost + Bing News (ADR-073), "Lagi tren" + ide AI untuk
+  Kominfo (ADR-074), radar bukti sponsor/company visit (ADR-075, migrasi 062). Radar berjalan dari cron
+  harian (`lib/radar/harian.ts`) dan tombol di masing-masing ruang.
+  - **Migrasi 061 dan 062 sudah di DB Testing, BELUM di produksi** — perlu izin pemilik. Tanpa 062,
+    menolak perusahaan temuan radar di produksi gagal (constraint `asal`).
+  - **Akun DB utama dirombak 2026-11-30:** 14 akun `@hmif.test` (`dimas` Ketua+Admin, `admin`,
+    `kadept.<dept>`, `anggota.<dept>`), satu password bersama yang diketik pemilik sendiri lewat skrip
+    terminal. Claude tidak menyetel password di DB utama. Akun `e2e-*` hanya di DB Testing.
+  - Sumber yang dinilai dan ditolak (Google News, infolombait, eventkampus, Instagram) tercatat di ADR-073.
 
 - **Database produksi berisi data aktual** sejak 2026-11-03 (data dummy dihapus atas permintaan
   pemilik; backup JSON sebelum bersih di luar repo, `D:\Software\HMIF_Center\backup-db\`). Semua uji
   yang menulis data berjalan ke proyek Supabase **"Testing"** lewat `npm run uji -- <perintah>`.
   Skrip uji menolak target produksi. Cara pakai: `docs/ai/ENV_SETUP.md` § 9.
-- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada 5a50e43 (rombak desain v2,
-  Guide, Dhana, Lapor bug, login baru). Commit sesudahnya belum di-push sampai pemilik meminta.
+- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada b6e4f05 (2026-11-28: desain v3 + keenam
+  Ruang Departemen), deploy Vercel sukses. Commit sesudahnya belum di-push sampai pemilik meminta.
 - **Pekerjaan berikutnya, berurutan:**
   1. Fondasi visual sesuai `docs/ai/REFERENSI_DESAIN_V3.md` (disetujui 2026-11-15: shadcn di mana ada,
      Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.
@@ -82,8 +93,7 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   - **Migrasi 055–060 SUDAH diterapkan ke produksi (2026-11-28, izin pemilik).** Backup JSON sebelum migrasi:
     `D:\Software\HMIF_Centerackup-db6-11-28-sebelum-migrasi-055-060\` (di luar repo). Terverifikasi: 65 migrasi
     tercatat, 17 tabel baru ber-RLS, 29 trigger audit, isian awal SKB 2027 dan penyelenggara tepercaya.
-  - **Sisa sebelum dipakai di produksi:** (1) push + merge branch kerja ke `main` supaya Vercel memakai kode baru,
-    (2) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel, tanpa itu form aspirasi menolak, (3) impor
+  - **Kode sudah di `main` dan ter-deploy (b6e4f05).** Sisa sebelum dipakai penuh: (1) `ASPIRASI_KUNCI` (32 byte acak base64) di Vercel, tanpa itu form aspirasi menolak, (2) impor
     `docs/Data_Mahasiswa_Informatika.xlsx` (643 baris) lewat Impor Excel di Ruang Kaderisasi.
   - Berikutnya: Radar AI (pencarian kandidat perusahaan, sponsor, lomba lewat AI → validator → antrean
     "Kandidat AI"), generator proposal Word (menunggu contoh), pola per halaman §B7–C14, E2E menyeluruh.

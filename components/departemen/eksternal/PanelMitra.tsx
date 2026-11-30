@@ -11,11 +11,13 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Radar,
   ScanSearch,
   Trash2,
   X,
 } from 'lucide-react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Empty,
@@ -171,6 +173,12 @@ function Tabel({
                   </p>
                 ) : null}
                 {m.bidang ? <p className="mt-0.5 text-[12px] text-tertiary">{m.bidang}</p> : null}
+                {m.asal === 'KANDIDAT_AI' ? (
+                  <Badge variant="outline" tone="info" className="mt-1">
+                    <Radar data-slot="badge-icon" aria-hidden="true" />
+                    Ditemukan otomatis
+                  </Badge>
+                ) : null}
               </td>
               <td
                 className="px-3 py-3 break-words whitespace-pre-wrap text-secondary"
@@ -218,11 +226,12 @@ function Tabel({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`Hapus ${m.nama}`}
+                      aria-label={`${m.asal === 'KANDIDAT_AI' ? 'Tolak' : 'Hapus'} ${m.nama}`}
+                      title={m.asal === 'KANDIDAT_AI' ? 'Tolak (tidak akan dimunculkan radar lagi)' : 'Hapus'}
                       loading={hapus === m.id}
                       onClick={() => void hapusSatu(m.id)}
                     >
-                      <Trash2 aria-hidden="true" />
+                      {m.asal === 'KANDIDAT_AI' ? <X aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
                     </Button>
                   </div>
                 ) : null}
@@ -251,7 +260,56 @@ export function PanelMitra({
   const [form, setForm] = useState<AwalMitra>(null);
   const [bukti, setBukti] = useState<TargetBukti | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [radar, setRadar] = useState<'sibuk' | null>(null);
+  const [galatRadar, setGalatRadar] = useState<string | null>(null);
   const segarkan = () => router.refresh();
+
+  async function cariBukti() {
+    setRadar('sibuk');
+    setGalatRadar(null);
+    setInfo(null);
+    const h = await panggil<{ berita: number; dibuka: number; buktiBaru: number; perusahaanBaru: number }>(
+      '/api/departemen/eksternal/radar',
+      'POST',
+    );
+    setRadar(null);
+    if (!h.ok) return setGalatRadar(h.pesan);
+    const r = h.data;
+    setInfo(
+      r.buktiBaru > 0
+        ? `${r.buktiBaru} bukti baru dari ${r.dibuka} berita yang dibuka server (${r.perusahaanBaru} perusahaan baru).`
+        : `Belum ada bukti baru dari ${r.dibuka} berita yang dibuka server. Radar juga berjalan otomatis setiap hari.`,
+    );
+    segarkan();
+  }
+
+  const tombolRadar = bolehTulis ? (
+    <Button
+      variant="outline"
+      size="sm"
+      loading={radar === 'sibuk'}
+      onClick={() => void cariBukti()}
+      title="Cari berita kampus lain yang disponsori atau company visit, lalu cek halamannya"
+      data-testid="mitra-radar"
+    >
+      <Radar aria-hidden="true" />
+      Cari bukti otomatis
+    </Button>
+  ) : null;
+  const pesanRadar = (
+    <>
+      {radar === 'sibuk' ? (
+        <p role="status" className="text-[13px] text-secondary">
+          Mencari berita kampus lain dan membuka halamannya. Biasanya butuh satu sampai dua menit…
+        </p>
+      ) : null}
+      {galatRadar ? (
+        <p role="alert" className="text-[13px] text-danger">
+          {galatRadar}
+        </p>
+      ) : null}
+    </>
+  );
 
   const dikunjungi = data.filter((m) => m.status === 'DIKUNJUNGI');
   const rekomendasi = data.filter(
@@ -308,16 +366,24 @@ export function PanelMitra({
             halaman buktinya sudah dicek server atau pengurus.
           </p>
           {bolehTulis ? (
-            <Button
-              size="sm"
-              onClick={() => setForm({ untuk_sponsor: true, untuk_comvis: false })}
-              data-testid="sponsor-tambah"
-            >
-              <Plus aria-hidden="true" />
-              Tambah calon sponsor
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {tombolRadar}
+              <Button
+                size="sm"
+                onClick={() => setForm({ untuk_sponsor: true, untuk_comvis: false })}
+                data-testid="sponsor-tambah"
+              >
+                <Plus aria-hidden="true" />
+                Tambah calon sponsor
+              </Button>
+            </div>
           ) : null}
         </div>
+        <p className="text-[12px] text-tertiary">
+          Radar mencari berita kampus lain yang disponsori setiap hari. Bukti hanya disimpan bila server membuka
+          halamannya dan menemukan nama perusahaan, nama kampus, dan kata sponsor di sana.
+        </p>
+        {pesanRadar}
         {pesanInfo}
         {sponsorSah.length ? (
           <Tabel
@@ -449,12 +515,16 @@ export function PanelMitra({
             </p>
           </div>
           {bolehTulis ? (
-            <Button size="sm" onClick={() => setForm({})} data-testid="mitra-tambah">
-              <Plus aria-hidden="true" />
-              Tambah perusahaan
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {tombolRadar}
+              <Button size="sm" onClick={() => setForm({})} data-testid="mitra-tambah">
+                <Plus aria-hidden="true" />
+                Tambah perusahaan
+              </Button>
+            </div>
           ) : null}
         </div>
+        {pesanRadar}
         {pesanInfo}
         {rekomendasi.length ? (
           <Tabel
