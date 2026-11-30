@@ -22,9 +22,20 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-11-28) — baca ini dulu
+## 0. Keadaan terbaru (2026-11-30) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
+
+- **2026-11-30, di branch, BELUM di-push/merge:** peminjaman ruangan hanya Sekretaris (ADR-072, migrasi
+  061), radar lomba otomatis infolomba.id + Devpost + Bing News (ADR-073), "Lagi tren" + ide AI untuk
+  Kominfo (ADR-074), radar bukti sponsor/company visit (ADR-075, migrasi 062). Radar berjalan dari cron
+  harian (`lib/radar/harian.ts`) dan tombol di masing-masing ruang.
+  - **Migrasi 061 dan 062 sudah di DB Testing, BELUM di produksi** — perlu izin pemilik. Tanpa 062,
+    menolak perusahaan temuan radar di produksi gagal (constraint `asal`).
+  - **Akun DB utama dirombak 2026-11-30:** 14 akun `@hmif.test` (`dimas` Ketua+Admin, `admin`,
+    `kadept.<dept>`, `anggota.<dept>`), satu password bersama yang diketik pemilik sendiri lewat skrip
+    terminal. Claude tidak menyetel password di DB utama. Akun `e2e-*` hanya di DB Testing.
+  - Sumber yang dinilai dan ditolak (Google News, infolombait, eventkampus, Instagram) tercatat di ADR-073.
 
 - **Database produksi berisi data aktual** sejak 2026-11-03 (data dummy dihapus atas permintaan
   pemilik; backup JSON sebelum bersih di luar repo, `D:\Software\HMIF_Center\backup-db\`). Semua uji
