@@ -72,6 +72,9 @@ const RUTE_PUBLIK = [
   // Pendataan bakat (ADR-069): form publik tanpa akun, disebar per angkatan.
   '/bakat',
   '/api/bakat',
+  // Pendataan prestasi (ADR-077): form publik tanpa akun; dijaga validasi, laju per hash IP, perangkap bot.
+  '/prestasi',
+  '/api/prestasi',
 ];
 
 /**

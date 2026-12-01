@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { CheckCircle2, Plus, ShieldCheck, Trash2, User, Users } from 'lucide-react';
 
+import { UnggahBerkas } from '@/components/shared/UnggahBerkas';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,6 +41,7 @@ export function FormBakat({ angkatanAwal }: { angkatanAwal: number | null }) {
   const [angkatan, setAngkatan] = useState(angkatanAwal ? String(angkatanAwal) : '');
   const [anggota, setAnggota] = useState<Anggota[]>([{ nama: '', nim: '' }]);
   const [situs, setSitus] = useState('');
+  const [sertifikat, setSertifikat] = useState<File | null>(null);
   const [proses, setProses] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [terkirim, setTerkirim] = useState(false);
@@ -57,16 +59,18 @@ export function FormBakat({ angkatanAwal }: { angkatanAwal: number | null }) {
     setProses(true);
     setGalat(null);
     try {
-      const r = await fetch('/api/bakat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const form = new FormData();
+      form.set(
+        'data',
+        JSON.stringify({
           ...n,
           angkatan,
           anggota: n.bentuk === 'TIM' ? anggota.filter((a) => a.nama.trim() || a.nim.trim()) : [],
           situs,
         }),
-      });
+      );
+      if (sertifikat) form.set('sertifikat', sertifikat);
+      const r = await fetch('/api/bakat', { method: 'POST', body: form });
       const j = (await r.json().catch(() => null)) as {
         ok?: boolean;
         error?: { message?: string };
@@ -104,6 +108,7 @@ export function FormBakat({ angkatanAwal }: { angkatanAwal: number | null }) {
           onClick={() => {
             setN((x) => ({ ...AWAL, nama: x.nama, nim: x.nim, kontak: x.kontak }));
             setAnggota([{ nama: '', nim: '' }]);
+            setSertifikat(null);
             setTerkirim(false);
           }}
         >
@@ -122,8 +127,8 @@ export function FormBakat({ angkatanAwal }: { angkatanAwal: number | null }) {
     >
       <h1 className="text-[22px] leading-8 font-semibold">Pendataan Minat dan Bakat</h1>
       <p className="mt-1 text-[14px] leading-6 text-secondary">
-        Untuk mahasiswa Informatika Untirta. Satu isian untuk satu bakat; punya beberapa bakat?
-        Kirim lagi setelah selesai.
+        Untuk pengurus dan mahasiswa Informatika FT Untirta. Satu isian untuk satu bakat; punya
+        beberapa bakat? Kirim lagi setelah selesai.
       </p>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -317,6 +322,15 @@ export function FormBakat({ angkatanAwal }: { angkatanAwal: number | null }) {
             maxLength={100}
             onChange={(e) => ubah('kontak', e.target.value)}
             placeholder="Nomor WhatsApp atau ID Line…"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <UnggahBerkas
+            label="Sertifikat"
+            keterangan="Sertifikat lomba atau pelatihan yang relevan. JPG, PNG, atau PDF (maksimal 1 MB); foto dikecilkan otomatis."
+            berkas={sertifikat}
+            onUbah={setSertifikat}
+            testId="bakat-sertifikat"
           />
         </div>
         {/* Perangkap bot: tersembunyi dari manusia dan pembaca layar. */}

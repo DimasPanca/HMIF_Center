@@ -6,12 +6,17 @@
  * - Tabel tanpa trigger audit; tindak lanjut dan penghapusan dicatat di sini ke audit_log TANPA isi.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
 
 import type { Konteks } from '@/lib/auth/guard';
+import { kompresBerkas } from '@/lib/berkas/kompres';
 import { db } from '@/lib/db/client';
-import type { TxKlien } from '@/lib/db/with-audit-context';
+import { withServiceContext, type TxKlien } from '@/lib/db/with-audit-context';
+import { storage } from '@/lib/storage';
+import { keys } from '@/lib/storage/keys';
 
 import { anggotaDept, bacaRuang } from '../akses';
 import { subjekDari, type Hasil } from '../konteks';
@@ -72,7 +77,18 @@ export async function keadaanFormBakat(): Promise<{ buka: boolean; alasan?: stri
     : { buka: false, alasan: 'Belum ada periode kepengurusan yang aktif.' };
 }
 
-export async function kirimBakat(tx: TxKlien, masukan: unknown): Promise<Hasil<{ baru: boolean }>> {
+export interface SertifikatTersimpan {
+  id: string;
+  key: string;
+  mime: 'image/jpeg' | 'application/pdf';
+  ukuran: number;
+}
+
+export async function kirimBakat(
+  tx: TxKlien,
+  masukan: unknown,
+  sertifikat: SertifikatTersimpan | null = null,
+): Promise<Hasil<{ baru: boolean }>> {
   const p = SkemaKirimBakat.safeParse(masukan);
   if (!p.success)
     return {
@@ -87,9 +103,11 @@ export async function kirimBakat(tx: TxKlien, masukan: unknown): Promise<Hasil<{
     return { ok: false, kode: 'BELUM_SIAP', pesan: 'Belum ada periode kepengurusan yang aktif.' };
   const d = p.data;
   const [b] = await tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO bakat (periode_id, nama, nim, angkatan, bidang, cabang, bentuk, nama_tim, anggota, prestasi, portofolio, kontak)
-    VALUES (${periode.id}::uuid, ${d.nama}, ${d.nim}, ${d.angkatan}::int, ${d.bidang}, ${d.cabang}, ${d.bentuk},
-            ${d.nama_tim}, ${JSON.stringify(d.anggota)}::jsonb, ${d.prestasi}, ${d.portofolio}, ${d.kontak})
+    INSERT INTO bakat (id, periode_id, nama, nim, angkatan, bidang, cabang, bentuk, nama_tim, anggota, prestasi, portofolio, kontak,
+                       sertifikat_key, sertifikat_mime, sertifikat_ukuran)
+    VALUES (${sertifikat?.id ?? randomUUID()}::uuid, ${periode.id}::uuid, ${d.nama}, ${d.nim}, ${d.angkatan}::int, ${d.bidang},
+            ${d.cabang}, ${d.bentuk}, ${d.nama_tim}, ${JSON.stringify(d.anggota)}::jsonb, ${d.prestasi}, ${d.portofolio}, ${d.kontak},
+            ${sertifikat?.key ?? null}, ${sertifikat?.mime ?? null}, ${sertifikat?.ukuran ?? null}::int)
     ON CONFLICT DO NOTHING
     RETURNING id::text`;
   if (!b)
@@ -100,6 +118,49 @@ export async function kirimBakat(tx: TxKlien, masukan: unknown): Promise<Hasil<{
         'Bakat dengan NIM, bidang, dan cabang ini sudah tercatat. Hubungi pengurus Minat dan Bakat bila ingin mengubahnya.',
     };
   return { ok: true, nilai: { baru: true } };
+}
+
+/**
+ * Form publik dengan sertifikat opsional (ADR-077): isian divalidasi dulu, sertifikat dikompres ulang
+ * di server dan disimpan ke storage privat, baru baris ditulis. Bila baris gagal (mis. ganda), berkas
+ * yang terlanjur tersimpan dihapus.
+ */
+export async function kirimBakatPublik(masukan: unknown, sertifikat: Buffer | null): Promise<Hasil<{ baru: boolean }>> {
+  const awal = SkemaKirimBakat.safeParse(masukan);
+  if (!awal.success)
+    return { ok: false, kode: 'VALIDASI_GAGAL', pesan: awal.error.issues[0]?.message ?? 'Isian tidak valid.' };
+  let simpanan: SertifikatTersimpan | null = null;
+  if (sertifikat?.length) {
+    const k = await kompresBerkas(sertifikat, true);
+    if (!k.ok) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: `Sertifikat: ${k.pesan}` };
+    const id = randomUUID();
+    simpanan = { id, key: keys.sertifikatBakat(id, k.ekstensi), mime: k.mime, ukuran: k.isi.length };
+    await storage.put(simpanan.key, k.isi, k.mime);
+  }
+  try {
+    const h = await withServiceContext((tx) => kirimBakat(tx, masukan, simpanan));
+    if (!h.ok && simpanan) await storage.delete(simpanan.key).catch(() => undefined);
+    return h;
+  } catch (e) {
+    if (simpanan) await storage.delete(simpanan.key).catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Sertifikat bakat untuk pembaca Ruang Minat dan Bakat. */
+export async function ambilSertifikatBakat(
+  konteks: Konteks,
+  id: string,
+): Promise<{ isi: Buffer; mime: string; nama: string } | null> {
+  if (!bacaRuang(await subjekDari(konteks), 'MIKAT') || !z.uuid().safeParse(id).success) return null;
+  const [b] = await db.$queryRaw<{ nim: string; sertifikat_key: string | null; sertifikat_mime: string | null }[]>`
+    SELECT nim, sertifikat_key, sertifikat_mime FROM bakat WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid`;
+  if (!b?.sertifikat_key || !b.sertifikat_mime) return null;
+  return {
+    isi: await storage.get(b.sertifikat_key),
+    mime: b.sertifikat_mime,
+    nama: `sertifikat-${b.nim}.${b.sertifikat_mime === 'application/pdf' ? 'pdf' : 'jpg'}`,
+  };
 }
 
 export interface Bakat {
@@ -118,6 +179,9 @@ export interface Bakat {
   status: 'BELUM' | 'SUDAH';
   catatan: string;
   dihubungi_oleh: string | null;
+  /** Ada sertifikat terunggah (ADR-077); `sertifikat_pdf` untuk ikon. */
+  ada_sertifikat: boolean;
+  sertifikat_pdf: boolean;
   created_at: string;
 }
 
@@ -125,7 +189,9 @@ export async function daftarBakat(konteks: Konteks): Promise<Bakat[] | null> {
   if (!bacaRuang(await subjekDari(konteks), 'MIKAT')) return null;
   const baris = await db.$queryRaw<(Omit<Bakat, 'created_at'> & { created_at: Date })[]>`
     SELECT b.id::text, b.nama, b.nim, b.angkatan, b.bidang, b.cabang, b.bentuk, b.nama_tim, b.anggota,
-           b.prestasi, b.portofolio, b.kontak, b.status, b.catatan, u.nama_lengkap AS dihubungi_oleh, b.created_at
+           b.prestasi, b.portofolio, b.kontak, b.status, b.catatan, u.nama_lengkap AS dihubungi_oleh,
+           (b.sertifikat_key IS NOT NULL) AS ada_sertifikat, COALESCE(b.sertifikat_mime = 'application/pdf', false) AS sertifikat_pdf,
+           b.created_at
     FROM bakat b LEFT JOIN app_user u ON u.id = b.dihubungi_oleh
     WHERE b.periode_id = ${konteks.periodeId}::uuid
     ORDER BY b.status, b.created_at DESC
@@ -173,9 +239,10 @@ export async function ubahTindakLanjut(
 export async function hapusBakat(tx: TxKlien, konteks: Konteks, id: string): Promise<Hasil<null>> {
   if (!anggotaDept(await subjekDari(konteks), 'MIKAT') || !z.uuid().safeParse(id).success)
     return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Isian bakat tidak ditemukan.' };
-  const n = await tx.$executeRaw`
-    DELETE FROM bakat WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid`;
-  if (!n) return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Isian bakat tidak ditemukan.' };
+  const [b] = await tx.$queryRaw<{ sertifikat_key: string | null }[]>`
+    DELETE FROM bakat WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid RETURNING sertifikat_key`;
+  if (!b) return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Isian bakat tidak ditemukan.' };
+  if (b.sertifikat_key) await storage.delete(b.sertifikat_key).catch(() => undefined);
   await jejak(tx, konteks, 'DELETE', id, { jumlah: 1 });
   return { ok: true, nilai: null };
 }

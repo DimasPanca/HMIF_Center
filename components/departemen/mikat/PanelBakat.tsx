@@ -50,6 +50,8 @@ export interface BakatTampil {
   status: 'BELUM' | 'SUDAH';
   catatan: string;
   dihubungi_oleh: string | null;
+  ada_sertifikat: boolean;
+  sertifikat_pdf: boolean;
   created_at: string;
 }
 
@@ -78,7 +80,8 @@ function TautanSebar() {
             Tautan form per angkatan
           </h2>
           <p className="mt-0.5 text-[13px] leading-5 text-secondary">
-            Bagikan ke grup angkatan. Angkatan terisi otomatis; pengisi tidak perlu akun.
+            Bagikan ke pengurus atau grup angkatan. Tautan angkatan mengisi angkatan otomatis; pengisi tidak perlu
+            akun dan bisa melampirkan sertifikat. Halaman yang sama juga memuat form pendataan prestasi.
           </p>
         </div>
         <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
@@ -89,6 +92,16 @@ function TautanSebar() {
         </Button>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void salin(`${window.location.origin}/bakat`, 'semua')}
+          aria-label="Salin tautan form untuk semua angkatan dan pengurus"
+          data-testid="salin-bakat-semua"
+        >
+          {disalin === 'semua' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {disalin === 'semua' ? 'Tersalin' : 'Semua angkatan & pengurus'}
+        </Button>
         {daftarAngkatan()
           .slice(0, 6)
           .map((t) => {
@@ -185,6 +198,17 @@ function Baris({
               className="inline-flex items-center gap-1 text-[12px] font-medium text-link hover:underline"
             >
               Portofolio
+              <ExternalLink className="size-3" aria-hidden="true" />
+            </a>
+          ) : null}
+          {b.ada_sertifikat ? (
+            <a
+              href={`/api/departemen/mikat/bakat/${b.id}/sertifikat`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-link hover:underline"
+            >
+              Sertifikat{b.sertifikat_pdf ? ' (PDF)' : ''}
               <ExternalLink className="size-3" aria-hidden="true" />
             </a>
           ) : null}

@@ -135,6 +135,13 @@ export const keys = {
   /** Arsip kajian Departemen Kaderisasi (ADR-068). Privat. */
   arsipKajian: (kajianId: string, ekstensi: 'pdf' | 'docx'): string =>
     `arsip-kajian/${aman(kajianId, 'kajianId')}.${ekstensi}`,
+  /** Sertifikat pendataan bakat (ADR-077). Privat: dokumen pribadi mahasiswa. */
+  sertifikatBakat: (bakatId: string, ekstensi: 'jpg' | 'pdf'): string =>
+    `bakat/sertifikat/${aman(bakatId, 'bakatId')}.${ekstensi}`,
+  /** Foto penyerahan penghargaan dan sertifikat pendataan prestasi (ADR-077). Privat. */
+  fotoPrestasi: (prestasiId: string): string => `prestasi/foto/${aman(prestasiId, 'prestasiId')}.jpg`,
+  sertifikatPrestasi: (prestasiId: string, ekstensi: 'jpg' | 'pdf'): string =>
+    `prestasi/sertifikat/${aman(prestasiId, 'prestasiId')}.${ekstensi}`,
   /** Aset desain Kominfo (ADR-070): logo, templat, font. Privat; diunduh lewat rute berizin. */
   asetDesain: (asetId: string, ekstensi: EkstensiAset): string =>
     `aset-desain/${aman(asetId, 'asetId')}.${ekstensi}`,
