@@ -6,6 +6,7 @@ import { PanelAspirasi } from '@/components/departemen/internal/PanelAspirasi';
 import { PanelEvaluasi } from '@/components/departemen/internal/PanelEvaluasi';
 import { PanelWisudawan } from '@/components/departemen/internal/PanelWisudawan';
 import { PanelLomba } from '@/components/departemen/PanelLomba';
+import { PanelBerprestasi } from '@/components/departemen/prestasi/PanelBerprestasi';
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
   Empty,
@@ -22,12 +23,13 @@ import { daftarEvaluasi } from '@/lib/departemen/internal/evaluasi';
 import { daftarWisudawan } from '@/lib/departemen/internal/wisudawan';
 import { subjekDari } from '@/lib/departemen/konteks';
 import { bolehTulisLomba, daftarLomba } from '@/lib/departemen/lomba';
+import { daftarPrestasi } from '@/lib/departemen/prestasi/prestasi';
 import { cn } from '@/lib/utils';
 import { tanggalHariIniJakarta } from '@/lib/utils/format-tanggal';
 
 export const dynamic = 'force-dynamic';
 
-type Tab = 'aspirasi' | 'evaluasi' | 'lomba' | 'wisudawan';
+type Tab = 'aspirasi' | 'evaluasi' | 'lomba' | 'berprestasi' | 'wisudawan';
 
 const TAB: { kunci: Tab; label: string; deskripsi: string }[] = [
   {
@@ -39,7 +41,12 @@ const TAB: { kunci: Tab; label: string; deskripsi: string }[] = [
   {
     kunci: 'lomba',
     label: 'Informasi Lomba',
-    deskripsi: 'Lomba akademik per bulan, siap diekspor ke Excel',
+    deskripsi: 'Lomba akademik skala nasional per bulan, siap diekspor ke Excel',
+  },
+  {
+    kunci: 'berprestasi',
+    label: 'Mahasiswa Berprestasi',
+    deskripsi: 'List data mahasiswa berprestasi HMIF FT Untirta, dari form prestasi dan impor Excel',
   },
   {
     kunci: 'wisudawan',
@@ -113,6 +120,8 @@ export default async function RuangInternal({ searchParams }: PageProps) {
         dasarHref="/ruang/internal?tab=lomba"
       />
     );
+  } else if (tab === 'berprestasi') {
+    isi = <PanelBerprestasi data={(await daftarPrestasi(konteks)) ?? []} bolehTulis={anggota} />;
   } else {
     const data = await daftarWisudawan(konteks, konteks.periodeId);
     isi = <PanelWisudawan data={data ?? []} bolehTulis={anggota} />;

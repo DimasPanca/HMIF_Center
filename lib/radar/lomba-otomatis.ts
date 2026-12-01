@@ -1,21 +1,22 @@
 /**
- * Radar lomba otomatis (ADR-073). SERVER-ONLY.
+ * Radar lomba otomatis (ADR-073, cakupan diperbarui ADR-076). SERVER-ONLY.
  *
  * Mengisi tabel `lomba` periode aktif dengan status KANDIDAT_AI dari internet, tanpa isian manual:
- *   1. infolomba.id — halaman /events disaring peserta Mahasiswa, diurutkan tenggat, per kategori.
- *      Kategori menentukan AKADEMIK (Internal/RnD) atau NON_AKADEMIK (Minat dan Bakat).
- *   2. Devpost — API publik hackathon; hanya yang online (bisa diikuti dari Serang), internasional.
- *   3. Bing News — berita pengumuman lomba; halamannya dibuka server dan tenggat pendaftaran dibaca
- *      dari teksnya. Berita tanpa tenggat yang masih berlaku dibuang.
- * Lomba yang tenggatnya sudah lewat tidak dimasukkan. Lomba yang pernah ditolak pengurus (status
- * DITOLAK) atau sudah ada (nama dinormalkan / tautan sama) tidak dimasukkan lagi.
+ *   1. infolomba.id (sumber utama; situs dari akun Instagram @infolomba) — /events disaring peserta
+ *      Mahasiswa, urut tenggat, per kategori. Kategori menentukan AKADEMIK atau NON_AKADEMIK.
+ *   2. Bing News — berita pengumuman lomba; halamannya dibuka server dan tenggat dibaca dari teksnya.
+ * Cakupan (keputusan pemilik 2026-12-01):
+ *   - AKADEMIK (Internal, RnD): paling tinggi skala NASIONAL; lomba internasional tidak dimasukkan.
+ *   - NON_AKADEMIK (Minat dan Bakat): lomba luring hanya di Banten–Jabodetabek–Bandung (dicek dari
+ *     halaman detailnya); e-sport dan lomba yang seluruhnya daring boleh dari mana saja.
+ * Lomba yang tenggatnya lewat, pernah ditolak (DITOLAK), atau sudah ada tidak dimasukkan lagi.
  * Dijalankan cron harian dan tombol "Cari lomba terbaru".
  */
 
 import { db } from '@/lib/db/client';
 import { withServiceContext } from '@/lib/db/with-audit-context';
 
-import { ambilSumber, kunciDuplikat, periksaUrl } from './validator';
+import { ambilSumber, htmlKeTeks, kunciDuplikat, periksaUrl } from './validator';
 import {
   jenisLombaDari,
   judulPengumumanLomba,
@@ -23,16 +24,19 @@ import {
   rapikanJudulBerita,
   tanggalAkhirRentang,
   tenggatDariTeks,
-  uraiDevpost,
   uraiKartuInfolomba,
+  type KartuLomba,
 } from './urai-lomba';
 import { ambilMentah, cariBeritaBing, jeda, petaTerbatas } from './web';
+import { kotaDekat, lombaDaring } from './wilayah';
 
 if (typeof window !== 'undefined')
   throw new Error('lib/radar/lomba-otomatis.ts adalah modul server-only.');
 
-/** Kategori infolomba.id yang relevan bagi HMIF: [kode situs, nama, jenis]. */
-/** Halaman per kategori lebih dulu (jenisnya pasti), "semua kategori" terakhir sebagai penyapu. */
+/**
+ * Kategori infolomba.id yang relevan bagi HMIF: [kode situs, nama, jenis]. Halaman per kategori lebih
+ * dulu (jenisnya pasti), "semua kategori" terakhir sebagai penyapu.
+ */
 export const KATEGORI_INFOLOMBA: readonly [string, string, 'AKADEMIK' | 'NON_AKADEMIK'][] = [
   ['9', 'IT', 'AKADEMIK'],
   ['44', 'UI/UX', 'AKADEMIK'],
@@ -53,21 +57,23 @@ export const KATEGORI_INFOLOMBA: readonly [string, string, 'AKADEMIK' | 'NON_AKA
   ['', 'Semua kategori', 'AKADEMIK'],
 ];
 
-/** Kueri Bing News: pengumuman lomba tingkat mahasiswa. */
-export const KUERI_BERITA_LOMBA = [
-  'pendaftaran lomba mahasiswa nasional',
-  'kompetisi mahasiswa tingkat nasional pendaftaran dibuka',
-  'hackathon mahasiswa pendaftaran',
-  'lomba karya tulis ilmiah mahasiswa pendaftaran',
-  'lomba UI UX mahasiswa',
-  'lomba esport mahasiswa pendaftaran',
-  'turnamen olahraga mahasiswa pendaftaran',
-] as const;
+/** Kueri Bing News: akademik skala nasional; non-akademik di sekitar Banten (dan e-sport). */
+export const KUERI_BERITA_LOMBA: readonly [string, 'AKADEMIK' | 'NON_AKADEMIK'][] = [
+  ['pendaftaran lomba mahasiswa tingkat nasional', 'AKADEMIK'],
+  ['kompetisi mahasiswa nasional pendaftaran dibuka', 'AKADEMIK'],
+  ['hackathon mahasiswa nasional pendaftaran', 'AKADEMIK'],
+  ['lomba karya tulis ilmiah mahasiswa nasional pendaftaran', 'AKADEMIK'],
+  ['lomba UI UX mahasiswa nasional', 'AKADEMIK'],
+  ['turnamen olahraga mahasiswa Banten', 'NON_AKADEMIK'],
+  ['turnamen futsal mahasiswa Tangerang Serang', 'NON_AKADEMIK'],
+  ['lomba seni mahasiswa Jakarta pendaftaran', 'NON_AKADEMIK'],
+  ['turnamen esport mahasiswa pendaftaran', 'NON_AKADEMIK'],
+];
 
 interface Calon {
   jenis: 'AKADEMIK' | 'NON_AKADEMIK';
   nama: string;
-  kategori: 'Internasional' | 'Nasional';
+  kategori: 'Internasional' | 'Nasional' | 'Regional';
   bidang: string;
   penyelenggara: string;
   keterangan: string;
@@ -86,8 +92,22 @@ export interface RingkasRadarLomba {
 const MAKS_BARU = 80;
 const MAKS_BERITA = 24;
 
+/**
+ * Lomba non-akademik luring harus di wilayah terjangkau: kota dicari di halaman detail infolomba.id.
+ * E-sport dan lomba yang seluruhnya daring diterima tanpa syarat wilayah. Mengembalikan kota (atau
+ * 'Online'), atau `null` bila tidak memenuhi.
+ */
+async function wilayahNonAkademik(k: KartuLomba, namaKategori: string): Promise<string | null> {
+  if (lombaDaring(k.nama, namaKategori)) return 'Online';
+  if (/^online$/i.test(k.lokasi.trim())) return 'Online';
+  const html = await ambilMentah(k.tautan);
+  if (!html) return null;
+  return kotaDekat(htmlKeTeks(html));
+}
+
 async function dariInfolomba(hariIni: string, gagal: string[]): Promise<Calon[]> {
   const hasil: Calon[] = [];
+  const terlihat = new Set<string>();
   for (const [kode, namaKat, jenisKat] of KATEGORI_INFOLOMBA) {
     const url = `https://infolomba.id/events?peserta=5&sort=Deadline${kode ? `&kategori=${kode}` : ''}`;
     const html = await ambilMentah(url);
@@ -96,18 +116,30 @@ async function dariInfolomba(hariIni: string, gagal: string[]): Promise<Calon[]>
       continue;
     }
     for (const k of uraiKartuInfolomba(html)) {
+      if (terlihat.has(k.tautan)) continue;
+      terlihat.add(k.tautan);
       const tenggat = tanggalAkhirRentang(k.tanggalTeks);
       if (tenggat && tenggat < hariIni) continue;
       const jenis = kode ? jenisKat : jenisLombaDari(k.nama);
+      const kategori = kategoriLombaDari(k.nama);
+      if (kategori === 'Internasional') continue;
+      let wilayah: string | null = null;
+      if (jenis === 'NON_AKADEMIK') {
+        wilayah = await wilayahNonAkademik(k, namaKat);
+        if (!wilayah) continue;
+      }
       hasil.push({
         jenis,
         nama: k.nama,
-        kategori: kategoriLombaDari(k.nama),
+        kategori: jenis === 'NON_AKADEMIK' && wilayah !== 'Online' ? 'Regional' : 'Nasional',
         bidang: kode ? namaKat : '',
         penyelenggara: k.penyelenggara.slice(0, 300),
-        keterangan: [k.peserta, k.biaya, k.lokasi].filter(Boolean).join(' · ').slice(0, 3000),
+        keterangan: [k.peserta, k.biaya, wilayah && wilayah !== 'Online' ? wilayah : k.lokasi]
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 3000),
         tenggat,
-        tenggat_teks: k.tanggalTeks ? `Periode ${k.tanggalTeks} (infolomba.id)`.slice(0, 200) : '',
+        tenggat_teks: k.tanggalTeks ? `Periode ${k.tanggalTeks}`.slice(0, 200) : '',
         tautan: k.tautan,
         asal: 'infolomba.id',
       });
@@ -117,65 +149,32 @@ async function dariInfolomba(hariIni: string, gagal: string[]): Promise<Calon[]>
   return hasil;
 }
 
-/** Hackathon online internasional dari Devpost; tenggat minimal 3 hari lagi supaya masih sempat. */
-async function dariDevpost(hariIni: string, gagal: string[]): Promise<Calon[]> {
-  const batasAwal = new Date(Date.parse(`${hariIni}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
-  const hasil: Calon[] = [];
-  for (let hal = 1; hal <= 5; hal++) {
-    const mentah = await ambilMentah(
-      `https://devpost.com/api/hackathons?status[]=upcoming&status[]=open&order_by=deadline&page=${hal}`,
-      'application/json',
-    );
-    if (!mentah) {
-      gagal.push(`Devpost (hal. ${hal})`);
-      break;
-    }
-    let json: unknown = null;
-    try {
-      json = JSON.parse(mentah);
-    } catch {
-      gagal.push(`Devpost (hal. ${hal})`);
-      break;
-    }
-    for (const h of uraiDevpost(json)) {
-      if (!h.tenggat || h.tenggat < batasAwal) continue;
-      hasil.push({
-        jenis: 'AKADEMIK',
-        nama: h.nama,
-        kategori: 'Internasional',
-        bidang: h.tema ? `Hackathon · ${h.tema}`.slice(0, 200) : 'Hackathon',
-        penyelenggara: h.penyelenggara,
-        keterangan: ['Online', h.hadiah && !/^\D*0$/.test(h.hadiah) ? `Hadiah ${h.hadiah}` : ''].filter(Boolean).join(' · '),
-        tenggat: h.tenggat,
-        tenggat_teks: `Pengumpulan ${h.tanggalTeks} (Devpost)`.slice(0, 200),
-        tautan: h.tautan,
-        asal: 'devpost.com',
-      });
-    }
-    await jeda(300);
-  }
-  return hasil;
-}
-
 async function dariBerita(hariIni: string, gagal: string[]): Promise<Calon[]> {
   const terlihat = new Set<string>();
-  const berita = [];
-  for (const q of KUERI_BERITA_LOMBA) {
+  const berita: { b: Awaited<ReturnType<typeof cariBeritaBing>>[number]; jenis: 'AKADEMIK' | 'NON_AKADEMIK' }[] = [];
+  for (const [q, jenis] of KUERI_BERITA_LOMBA) {
     const h = await cariBeritaBing(q);
     if (h.length === 0) gagal.push(`Bing News "${q}"`);
     for (const b of h) {
       if (!judulPengumumanLomba(b.judul) || terlihat.has(b.tautan)) continue;
       terlihat.add(b.tautan);
-      berita.push(b);
+      berita.push({ b, jenis });
     }
     await jeda(300);
   }
-  const dibuka = await petaTerbatas(berita.slice(0, MAKS_BERITA), 4, async (b) => {
+  const dibuka = await petaTerbatas(berita.slice(0, MAKS_BERITA), 4, async ({ b }) => {
     const s = await ambilSumber(b.tautan);
     if (!s.terbuka) return null;
     const tenggat = tenggatDariTeks(s.teks, hariIni);
     if (!tenggat) return null;
     const nama = rapikanJudulBerita(b.judul).slice(0, 300);
+    if (kategoriLombaDari(nama, b.cuplikan) === 'Internasional') return null;
+    const jenis = jenisLombaDari(nama, b.cuplikan);
+    let wilayah: string | null = null;
+    if (jenis === 'NON_AKADEMIK') {
+      wilayah = lombaDaring(nama, s.teks.slice(0, 3000)) ? 'Online' : kotaDekat(s.teks);
+      if (!wilayah) return null;
+    }
     let host = 'berita';
     try {
       host = new URL(b.tautan).hostname.replace(/^www\./, '');
@@ -183,14 +182,14 @@ async function dariBerita(hariIni: string, gagal: string[]): Promise<Calon[]> {
       // biarkan
     }
     const c: Calon = {
-      jenis: jenisLombaDari(nama, b.cuplikan),
+      jenis,
       nama,
-      kategori: kategoriLombaDari(nama),
+      kategori: jenis === 'NON_AKADEMIK' && wilayah !== 'Online' ? 'Regional' : 'Nasional',
       bidang: '',
       penyelenggara: '',
-      keterangan: b.cuplikan.slice(0, 3000),
+      keterangan: [wilayah && wilayah !== 'Online' ? wilayah : '', b.cuplikan].filter(Boolean).join(' · ').slice(0, 3000),
       tenggat,
-      tenggat_teks: `Tenggat dibaca dari berita ${host}`.slice(0, 200),
+      tenggat_teks: '',
       tautan: b.tautan,
       asal: host,
     };
@@ -205,12 +204,8 @@ export async function jalankanRadarLomba(hariIni: string): Promise<RingkasRadarL
   if (!periode) return { baru: 0, ditemukan: 0, sumberGagal: ['Tidak ada periode aktif'] };
 
   const gagal: string[] = [];
-  const [a, b, c] = await Promise.all([
-    dariInfolomba(hariIni, gagal),
-    dariDevpost(hariIni, gagal),
-    dariBerita(hariIni, gagal),
-  ]);
-  const calon = [...a, ...b, ...c];
+  const [a, b] = await Promise.all([dariInfolomba(hariIni, gagal), dariBerita(hariIni, gagal)]);
+  const calon = [...a, ...b];
 
   const ada = await db.$queryRaw<{ nama: string; tautan: string }[]>`
     SELECT nama, tautan FROM lomba WHERE periode_id = ${periode.id}::uuid`;
@@ -235,7 +230,7 @@ export async function jalankanRadarLomba(hariIni: string): Promise<RingkasRadarL
       for (const c of masuk) {
         const validasi = {
           putusan: 'LULUS',
-          alasan: [{ kode: 'OTOMATIS', pesan: `Diambil otomatis dari ${c.asal}. Buka tautannya sebelum disebarkan.` }],
+          alasan: [{ kode: 'OTOMATIS', pesan: `Data otomatis dari ${c.asal}.` }],
           url: c.tautan,
           bukti: [],
           asal: c.asal,
@@ -248,7 +243,7 @@ export async function jalankanRadarLomba(hariIni: string): Promise<RingkasRadarL
           ON CONFLICT DO NOTHING`;
         baru += n;
       }
-    });
+    }, { timeout: 60_000 });
   }
   return { baru, ditemukan: calon.length, sumberGagal: gagal };
 }

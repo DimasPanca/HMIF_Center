@@ -249,10 +249,10 @@ function StatusSumber({ l }: { l: LombaTampil }) {
       <Badge
         variant="outline"
         tone="info"
-        title={l.validasi?.alasan.map((a) => a.pesan).join(' ') || undefined}
+        title={l.validasi?.asal ? `Sumber: ${l.validasi.asal}` : undefined}
       >
         <Radar data-slot="badge-icon" aria-hidden="true" />
-        Otomatis{l.validasi?.asal ? ` · ${l.validasi.asal}` : ''}
+        Data otomatis
       </Badge>
     );
   }
@@ -366,7 +366,7 @@ export function PanelLomba({
                 size="sm"
                 loading={sibuk === 'radar'}
                 onClick={() => void cariOtomatis()}
-                title="Ambil lomba terbaru dari infolomba.id, Devpost, dan berita"
+                title="Ambil lomba terbaru dari infolomba.id dan berita"
                 data-testid="lomba-radar"
               >
                 <Radar aria-hidden="true" />
@@ -381,8 +381,10 @@ export function PanelLomba({
         </div>
       </div>
       <p className="text-[12px] text-tertiary">
-        Lomba bertanda <span className="font-medium text-secondary">Otomatis</span> diambil sistem setiap hari dari
-        infolomba.id, Devpost, dan berita. Buka tautannya sebelum disebarkan, lalu tandai terverifikasi atau tolak.
+        {jenis === 'AKADEMIK'
+          ? 'Lomba skala nasional dari infolomba.id dan berita, diperbarui setiap hari.'
+          : 'Lomba di Banten, Jabodetabek, sampai Bandung (e-sport dan lomba daring dari mana saja), diperbarui setiap hari.'}{' '}
+        Buka tautannya sebelum disebarkan, lalu tandai terverifikasi atau tolak.
       </p>
       {sibuk === 'radar' ? (
         <p role="status" className="text-[13px] text-secondary">

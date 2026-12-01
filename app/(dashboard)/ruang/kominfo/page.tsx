@@ -5,6 +5,7 @@ import { ShieldOff } from 'lucide-react';
 import { GaleriAset } from '@/components/departemen/kominfo/GaleriAset';
 import { PanelKalender } from '@/components/departemen/kominfo/PanelKalender';
 import { PanelKonten } from '@/components/departemen/kominfo/PanelKonten';
+import { PanelApresiasi } from '@/components/departemen/prestasi/PanelApresiasi';
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
   Empty,
@@ -19,12 +20,13 @@ import { daftarAset } from '@/lib/departemen/kominfo/aset';
 import { daftarHariPenting } from '@/lib/departemen/kominfo/kalender';
 import { daftarIde, umpanTeknologi } from '@/lib/departemen/kominfo/konten';
 import { subjekDari } from '@/lib/departemen/konteks';
+import { daftarPrestasi } from '@/lib/departemen/prestasi/prestasi';
 import { cn } from '@/lib/utils';
 import { tanggalHariIniJakarta } from '@/lib/utils/format-tanggal';
 
 export const dynamic = 'force-dynamic';
 
-type Tab = 'konten' | 'kalender' | 'aset';
+type Tab = 'konten' | 'kalender' | 'apresiasi' | 'aset';
 
 const TAB: { kunci: Tab; label: string; deskripsi: string }[] = [
   {
@@ -36,6 +38,11 @@ const TAB: { kunci: Tab; label: string; deskripsi: string }[] = [
     kunci: 'kalender',
     label: 'Kalender',
     deskripsi: 'Hari penting dan konten terjadwal per bulan',
+  },
+  {
+    kunci: 'apresiasi',
+    label: 'Apresiasi Prestasi',
+    deskripsi: 'Prestasi dari form pendataan; setiap isian menjadi tugas desain apresiasi',
   },
   {
     kunci: 'aset',
@@ -101,6 +108,8 @@ export default async function RuangKominfo({ searchParams }: PageProps) {
         bolehTulis={bolehTulis}
       />
     );
+  } else if (tab === 'apresiasi') {
+    isi = <PanelApresiasi data={(await daftarPrestasi(konteks)) ?? []} bolehTulis={bolehTulis} />;
   } else {
     isi = <GaleriAset data={await daftarAset(konteks)} bolehTulis={bolehTulis} />;
   }

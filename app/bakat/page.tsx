@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { Clock3 } from 'lucide-react';
 
 import { FormBakat } from '@/components/departemen/mikat/FormBakat';
+import { PilihFormPendataan } from '@/components/departemen/prestasi/PilihFormPendataan';
 import { keadaanFormBakat } from '@/lib/departemen/mikat/bakat';
 
 export const dynamic = 'force-dynamic';
@@ -30,9 +31,10 @@ export default async function HalamanBakat({ searchParams }: PageProps) {
         <div className="mb-4 flex items-center gap-2.5 px-1">
           <Image src="/logo-hmif.png" alt="" width={28} height={28} className="size-7" />
           <span className="text-[13px] leading-5 font-medium text-secondary">
-            HMIF FT UNTIRTA · Departemen Minat dan Bakat
+            HMIF FT UNTIRTA · Pendataan
           </span>
         </div>
+        <PilihFormPendataan aktif="bakat" />
 
         {keadaan.buka ? (
           <FormBakat angkatanAwal={angkatanAwal} />
