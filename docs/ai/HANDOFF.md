@@ -22,9 +22,18 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-11-30) — baca ini dulu
+## 0. Keadaan terbaru (2026-12-01) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
+
+- **2026-12-01, di branch, BELUM di-push/merge:** cakupan radar (ADR-076: lomba akademik maks. nasional,
+  Devpost dihapus; Mikat luring hanya Banten–Jabodetabek–Bandung; sponsor dari situs kampus/himpunan,
+  lokasi perusahaan, label "Data otomatis") dan pendataan prestasi + sertifikat bakat (ADR-077: form
+  publik `/prestasi`, kompresi berkas browser + server, tab Apresiasi Prestasi di Kominfo, tab Mahasiswa
+  Berprestasi di Internal dengan impor/ekspor Excel).
+  - **Migrasi 063 dan 064 sudah di DB Testing, BELUM di produksi.** Produksi juga masih menyimpan 31 lomba
+    Devpost + 2 lomba internasional berstatus KANDIDAT_AI dan 3 bukti berketerangan lama ("Ditemukan radar
+    otomatis…") — dibersihkan saat deploy setelah izin pemilik.
 
 - **2026-11-30, di branch, BELUM di-push/merge:** peminjaman ruangan hanya Sekretaris (ADR-072, migrasi
   061), radar lomba otomatis infolomba.id + Devpost + Bing News (ADR-073), "Lagi tren" + ide AI untuk
