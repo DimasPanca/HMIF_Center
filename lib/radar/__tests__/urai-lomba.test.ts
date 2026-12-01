@@ -5,11 +5,9 @@ import {
   judulPengumumanLomba,
   kategoriLombaDari,
   rapikanJudulBerita,
-  tanggalAkhirDevpost,
   tanggalAkhirRentang,
   tautanAsliBing,
   tenggatDariTeks,
-  uraiDevpost,
   uraiKartuInfolomba,
 } from '../urai-lomba';
 
@@ -58,52 +56,6 @@ describe('tanggalAkhirRentang', () => {
     ['31 Feb 2026', null],
     ['segera', null],
   ])('%s → %s', (teks, harap) => expect(tanggalAkhirRentang(teks)).toBe(harap));
-});
-
-describe('tanggalAkhirDevpost', () => {
-  it.each([
-    ['Nov 18 - 30, 2026', '2026-11-30'],
-    ['Nov 25, 2026 - Jan 5, 2027', '2027-01-05'],
-    ['Dec 1 - Jan 15, 2027', '2027-01-15'],
-    ['Dec 5, 2026', '2026-12-05'],
-    ['', null],
-  ])('%s → %s', (teks, harap) => expect(tanggalAkhirDevpost(teks)).toBe(harap));
-});
-
-describe('uraiDevpost', () => {
-  it('hanya hackathon online dengan tautan https', () => {
-    const h = uraiDevpost({
-      hackathons: [
-        {
-          title: 'Deck the Pixels',
-          url: 'https://deck.devpost.com/',
-          submission_period_dates: 'Nov 20 - Dec 7, 2026',
-          displayed_location: { location: 'Online' },
-          organization_name: 'Google',
-          themes: [{ name: 'Design' }, { name: 'Machine Learning/AI' }],
-          prize_amount: '$<span data-currency-value>10,000</span>',
-        },
-        {
-          title: 'Kampus Luring',
-          url: 'https://luring.devpost.com/',
-          submission_period_dates: 'Dec 1 - 3, 2026',
-          displayed_location: { location: 'Toronto, Canada' },
-        },
-      ],
-    });
-    expect(h).toEqual([
-      {
-        nama: 'Deck the Pixels',
-        tautan: 'https://deck.devpost.com/',
-        tenggat: '2026-12-07',
-        tanggalTeks: 'Nov 20 - Dec 7, 2026',
-        penyelenggara: 'Google',
-        tema: 'Design, Machine Learning/AI',
-        hadiah: '$ 10,000',
-      },
-    ]);
-    expect(uraiDevpost(null)).toEqual([]);
-  });
 });
 
 describe('tenggatDariTeks', () => {

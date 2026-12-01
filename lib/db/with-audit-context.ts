@@ -145,10 +145,17 @@ export async function withAuditContext<T>(
  * kegagalan melainkan keterangan bahwa pelakunya sistem — lihat
  * `konteks_user_id()` di migrasi 014c.
  */
-export async function withServiceContext<T>(fn: (tx: TxKlien) => Promise<T>): Promise<T> {
-  return db.$transaction(async (tx) => {
-    const periodeId = await idPeriodeAktif(tx);
-    await pasangKonteks(tx, { ip: '', userAgent: 'sistem', periodeId, userId: null });
-    return fn(tx);
-  });
+export async function withServiceContext<T>(
+  fn: (tx: TxKlien) => Promise<T>,
+  /** Batas waktu transaksi (ms); radar otomatis menulis puluhan baris ke DB jarak jauh. */
+  opsi?: { timeout?: number },
+): Promise<T> {
+  return db.$transaction(
+    async (tx) => {
+      const periodeId = await idPeriodeAktif(tx);
+      await pasangKonteks(tx, { ip: '', userAgent: 'sistem', periodeId, userId: null });
+      return fn(tx);
+    },
+    opsi?.timeout ? { timeout: opsi.timeout, maxWait: 10_000 } : undefined,
+  );
 }

@@ -26,6 +26,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { peringkatLokasi } from '@/lib/radar/wilayah';
 import { formatTanggalPendek } from '@/lib/utils/format-tanggal';
 
 import { panggil } from '../aksi';
@@ -176,7 +177,7 @@ function Tabel({
                 {m.asal === 'KANDIDAT_AI' ? (
                   <Badge variant="outline" tone="info" className="mt-1">
                     <Radar data-slot="badge-icon" aria-hidden="true" />
-                    Ditemukan otomatis
+                    Data otomatis
                   </Badge>
                 ) : null}
               </td>
@@ -277,8 +278,8 @@ export function PanelMitra({
     const r = h.data;
     setInfo(
       r.buktiBaru > 0
-        ? `${r.buktiBaru} bukti baru dari ${r.dibuka} berita yang dibuka server (${r.perusahaanBaru} perusahaan baru).`
-        : `Belum ada bukti baru dari ${r.dibuka} berita yang dibuka server. Radar juga berjalan otomatis setiap hari.`,
+        ? `${r.buktiBaru} bukti baru dari ${r.dibuka} halaman (${r.perusahaanBaru} perusahaan baru).`
+        : `Belum ada bukti baru dari ${r.dibuka} halaman yang dibuka. Pencarian juga berjalan setiap hari.`,
     );
     segarkan();
   }
@@ -311,11 +312,13 @@ export function PanelMitra({
     </>
   );
 
+  // ADR-076: yang paling mudah dijangkau dulu (Jakarta, lalu Banten, lalu Jawa Barat sampai Bandung).
+  const urutDekat = (a: MitraTampil, b: MitraTampil) => peringkatLokasi(a.lokasi) - peringkatLokasi(b.lokasi);
   const dikunjungi = data.filter((m) => m.status === 'DIKUNJUNGI');
-  const rekomendasi = data.filter(
-    (m) => m.status === 'REKOMENDASI' && m.untuk_comvis && !m.periode_lalu,
-  );
-  const calonSponsor = data.filter((m) => m.untuk_sponsor && !m.periode_lalu);
+  const rekomendasi = data
+    .filter((m) => m.status === 'REKOMENDASI' && m.untuk_comvis && !m.periode_lalu)
+    .sort(urutDekat);
+  const calonSponsor = data.filter((m) => m.untuk_sponsor && !m.periode_lalu).sort(urutDekat);
   const sponsorSah = calonSponsor.filter((m) =>
     m.bukti.some((b) => b.jenis === 'SPONSOR' && sah(b)),
   );
@@ -380,8 +383,8 @@ export function PanelMitra({
           ) : null}
         </div>
         <p className="text-[12px] text-tertiary">
-          Radar mencari berita kampus lain yang disponsori setiap hari. Bukti hanya disimpan bila server membuka
-          halamannya dan menemukan nama perusahaan, nama kampus, dan kata sponsor di sana.
+          Dicari setiap hari dari situs kampus dan himpunan di Jakarta, Tangerang, dan Bandung serta berita.
+          Hanya perusahaan di Banten, Jabodetabek, sampai Bandung; Jakarta ditampilkan lebih dulu.
         </p>
         {pesanRadar}
         {pesanInfo}

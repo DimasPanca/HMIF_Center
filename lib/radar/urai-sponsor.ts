@@ -18,6 +18,8 @@ export interface TemuanSponsor {
    * disimpan tetapi perlu dicek pengurus sebelum berlaku.
    */
   kuat: boolean;
+  /** Posisi nama perusahaan di teks halaman (untuk mencari kota di sekitarnya). */
+  posisi: number;
 }
 
 // Sengaja ketat: kerja sama/MoU antara kampus dan perusahaan BUKAN bukti sponsor, dan "powered by"
@@ -45,6 +47,14 @@ const MEREK = [
   'Alibaba Cloud', 'Tencent', 'ByteDance', 'TikTok', 'Biznet', 'IndiHome', 'Moladin', 'eFishery', 'Kredivo',
   'Akulaku', 'GoPay', 'Mekari', 'Majoo', 'Koinworks', 'Investree',
 ];
+
+/** Kota kantor pusat merek yang dikenal (semuanya terjangkau dari Serang); bawaan Jakarta. */
+const KANTOR_MEREK: Record<string, string> = { 'Telkom Indonesia': 'Bandung' };
+
+/** Merek korporat dikenal: kotanya, atau `null` bila bukan merek dalam daftar. */
+export function kotaMerek(nama: string): string | null {
+  return MEREK.includes(nama) ? (KANTOR_MEREK[nama] ?? 'Jakarta') : null;
+}
 
 const KAMPUS_SINGKAT: Record<string, string> = {
   UI: 'Universitas Indonesia', ITB: 'Institut Teknologi Bandung', UGM: 'Universitas Gadjah Mada',
@@ -104,30 +114,50 @@ const POLA_PT = /\bPT\.?\s+(?:[A-Z][\w&'.-]*|\(Persero\)|Tbk\.?)(?:\s+(?:[A-Z][\
 
 const KATA_NAVIGASI = /^(home|beranda|berita|news|login|menu|search|cari|kategori|terkini|populer)$/i;
 
+/** Kata yang bukan bagian nama perusahaan: kata depan, keterangan foto/tanggal, awal kalimat berikutnya. */
+const KATA_BUKAN_NAMA =
+  /^(published|pada|foto|sebelumnya|selanjutnya|dok|oleh|untuk|yang|dalam|dengan|melalui|sebagai|serta|dan|di|ke|dari|exploring|the|to|in|on|at|for|kunjungan|mahasiswa|universitas|kampus|prodi|program|himti|umn|binus|senin|selasa|rabu|kamis|jumat|sabtu|minggu)$/i;
+
+/** Kata kedua yang terlalu umum untuk berdiri sendiri ("PT Bank" bukan nama perusahaan). */
+const NAMA_TERLALU_UMUM = /^(bank|indonesia|industri|perusahaan|teknologi|digital|global|group|grup)$/i;
+
 /**
- * "PT …" dipotong supaya teks menu situs tidak ikut: berhenti di kata navigasi, dan bila nama dimulai
- * huruf campuran, berhenti di kata HURUF BESAR SEMUA (judul situs). Paling banyak 5 kata setelah PT.
+ * "PT …" dipotong supaya teks menu situs tidak ikut: berhenti di kata navigasi atau kata yang bukan
+ * nama, sesudah "Tbk", dan bila nama dimulai huruf campuran, di kata HURUF BESAR SEMUA (judul situs).
+ * Paling banyak 5 kata setelah PT. Kata terakhir yang terpotong judul ("Otsu…") dibuang.
  */
 export function potongNamaPt(mentah: string): string | null {
-  const kata = rapikanNama(mentah).replace(/^PT\.?\s+/, '').split(' ');
+  const terpotong = /(\.\.\.|…)\s*$/.test(mentah);
+  const kata = rapikanNama(mentah.replace(/(\.\.\.|…)\s*$/, '')).replace(/^PT\.?\s+/, '').split(' ');
+  if (terpotong) kata.pop();
   const semuaBesar = (w: string) => w.length >= 4 && /^[A-Z0-9&.-]+$/.test(w);
   const awalBesar = semuaBesar(kata[0] ?? '');
   const ambil: string[] = [];
   for (const w of kata) {
-    if (KATA_NAVIGASI.test(w)) break;
+    if (KATA_NAVIGASI.test(w) || (ambil.length > 0 && KATA_BUKAN_NAMA.test(w))) break;
     if (!awalBesar && ambil.length > 0 && semuaBesar(w) && !/^(Tbk|TBK)\.?$/.test(w)) break;
     ambil.push(w);
-    if (ambil.length >= 5) break;
+    if (/^(Tbk|TBK)\.?$/.test(w) || ambil.length >= 5) break;
   }
+  if (ambil.length === 1 && NAMA_TERLALU_UMUM.test(ambil[0]!)) return null;
   const nama = rapikanNama(ambil.join(' '));
   return nama ? `PT ${nama}` : null;
 }
+
+/** Kota di luar wilayah terjangkau; bila disebut di sekitar nama perusahaan, temuan dilewati. */
+export const KOTA_JAUH =
+  /\b(semarang|kudus|solo|surakarta|yogyakarta|jogja|malang|surabaya|sidoarjo|gresik|denpasar|bali|medan|palembang|makassar|balikpapan|batam|pekanbaru|padang|manado|papua|timika|lampung|cirebon|tegal|purwokerto|banyuwangi|kalimantan|sulawesi|sumatera)\b/i;
+
+/** Dua nama perusahaan yang sama (satu awalan yang lain, mis. "ajinomoto" dan "ajinomoto indonesia"). */
+export const kunciSama = (a: string, b: string) => a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `);
 
 /** Perusahaan di jendela teks beserta posisinya: "PT …" atau merek yang dikenal (peka huruf besar). */
 function perusahaanDi(jendela: string): { nama: string; posisi: number }[] {
   const hasil: { nama: string; posisi: number }[] = [];
   for (const m of jendela.matchAll(POLA_PT)) {
-    const n = potongNamaPt(m[0]);
+    // Nama yang terpotong judul ("PT Amerta Indah Otsu ...") ikut dikirim beserta titik-titiknya.
+    const sesudah = jendela.slice(m.index! + m[0].length, m.index! + m[0].length + 4);
+    const n = potongNamaPt(/^\s*(\.\.\.|…)/.test(sesudah) ? `${m[0]}...` : m[0]);
     if (n && n.split(' ').length >= 2) hasil.push({ nama: n, posisi: m.index! });
   }
   for (const merek of MEREK) {
@@ -145,13 +175,16 @@ const kutip = (teks: string, posisi: number) =>
  * Temuan dari satu halaman. Perusahaan diambil dari kalimat yang memuat kata sponsor/kunjungan
  * (mulai kata kunci, paling jauh 220 karakter); kampus = kampus lain yang paling sering disebut di
  * halaman itu. Halaman tanpa kampus lain tidak menghasilkan apa-apa; teks footer situs diabaikan.
+ *
+ * `kampusTetap`: halaman diambil dari situs kampus/himpunan itu sendiri (ADR-076), jadi kampusnya
+ * sudah pasti dan seluruh halaman dianggap "dekat" kampus.
  */
-export function ekstrakSponsor(teks: string): TemuanSponsor[] {
-  const kampus = kampusDiTeks(teks)[0];
+export function ekstrakSponsor(teks: string, kampusTetap?: string): TemuanSponsor[] {
+  const kampus = kampusTetap ?? kampusDiTeks(teks)[0];
   if (!kampus) return [];
-  const posKampus = [...teks.matchAll(new RegExp(kampus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(
-    (m) => m.index!,
-  );
+  const posKampus = kampusTetap
+    ? null
+    : [...teks.matchAll(new RegExp(kampus.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map((m) => m.index!);
   const hasil = new Map<string, TemuanSponsor>();
   const pindai = (re: RegExp, jenis: TemuanSponsor['jenis']) => {
     for (const m of teks.matchAll(re)) {
@@ -161,7 +194,7 @@ export function ekstrakSponsor(teks: string): TemuanSponsor[] {
       // Satu kalimat saja: berhenti di titik yang diikuti spasi dan huruf besar.
       const akhirKalimat = mentah.search(/\.\s+[A-Z]/);
       const jendela = akhirKalimat > 0 ? mentah.slice(0, akhirKalimat + 1) : mentah;
-      const kampusDekat = posKampus.some((p) => Math.abs(p - awal) <= 600);
+      const kampusDekat = posKampus === null || posKampus.some((p) => Math.abs(p - awal) <= 600);
       for (const p of perusahaanDi(jendela)) {
         const kunci = `${jenis}:${p.nama.toLowerCase()}`;
         const kuat = p.posisi <= 100 && kampusDekat;
@@ -173,6 +206,7 @@ export function ekstrakSponsor(teks: string): TemuanSponsor[] {
             jenis,
             kutipan: kutip(teks, awal),
             kuat,
+            posisi: awal + p.posisi,
           });
       }
     }

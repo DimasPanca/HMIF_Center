@@ -47,6 +47,18 @@ describe('ekstrakSponsor', () => {
     expect(lemah).toEqual([expect.objectContaining({ perusahaan: 'PT Sinar Robotika', kuat: false })]);
   });
 
+  it('halaman situs kampus sendiri: kampus dari sumber, tidak perlu disebut di teks', () => {
+    const t = ekstrakSponsor('HIMTI COMPANY VISIT 2026 berkunjung ke kantor PT Global Digital Niaga.', 'Universitas Bina Nusantara');
+    expect(t).toEqual([
+      expect.objectContaining({ jenis: 'COMVIS', perusahaan: 'PT Global Digital Niaga', kampus: 'Universitas Bina Nusantara', kuat: true }),
+    ]);
+  });
+
+  it('nama yang terpotong judul tidak disimpan setengah kata', () => {
+    const t = ekstrakSponsor('Kunjungan Industri Laboratorium SIMBI ke PT Amerta Indah Otsu ... Skip to content', 'Telkom University');
+    expect(t.map((x) => x.perusahaan)).toEqual(['PT Amerta Indah']);
+  });
+
   it('footer situs dan "powered by" diabaikan', () => {
     expect(
       ekstrakSponsor(
@@ -70,6 +82,11 @@ describe('potongNamaPt', () => {
     ['PT Surya Pratista Hutama dan', 'PT Surya Pratista Hutama'],
     ['PT BANK RAKYAT INDONESIA', 'PT BANK RAKYAT INDONESIA'],
     ['PT Telkom Indonesia (Persero) Tbk', 'PT Telkom Indonesia (Persero) Tbk'],
+    ['PT Bank Maybank Indonesia Published', 'PT Bank Maybank Indonesia'],
+    ['PT Djarum Kudus Pada', 'PT Djarum Kudus'],
+    ['PT Anabatic Technologies Tbk Sebelumnya UMN', 'PT Anabatic Technologies Tbk'],
+    ['PT Amerta Indah Otsu...', 'PT Amerta Indah'],
+    ['PT Bank', null],
   ])('%s → %s', (mentah, harap) => expect(potongNamaPt(mentah)).toBe(harap));
 });
 
