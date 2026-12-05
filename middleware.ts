@@ -75,6 +75,8 @@ const RUTE_PUBLIK = [
   // Pendataan prestasi (ADR-077): form publik tanpa akun; dijaga validasi, laju per hash IP, perangkap bot.
   '/prestasi',
   '/api/prestasi',
+  // Berkas bucket publik (avatar, stempel; ADR-078). Rutenya sendiri menolak key privat.
+  '/api/berkas-publik',
 ];
 
 /**
