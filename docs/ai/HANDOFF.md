@@ -22,54 +22,61 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-12-06) — baca ini dulu
+## 0. Keadaan terbaru (2026-12-07) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
-- **2026-12-06, commit lokal di `main`, BELUM di-push:** pindah dari Supabase ke **Neon** (ADR-078).
-  Database `neondb` + Neon Object Storage (`hmif-private`/`hmif-public`), login mandiri (`kredensial` +
-  `sesi_login`, migrasi 065; password lama tetap berlaku), polling adaptif (1,5 detik aktif / 15 detik diam) menggantikan Supabase Realtime,
-  Prisma lewat `@prisma/adapter-neon`. Panduan env: `docs/ai/ENV_SETUP.md` §1, §7, §9.
-  - **Data & berkas produksi sudah disalin ke Neon** (2026-12-06, 1.040 baris, 14/15 akun membawa hash
-    password lama, 60 berkas). Migrasi 065 sudah di `neondb` dan `hmif_uji`.
-  - **Vercel MASIH memakai Supabase.** Jangan push/merge sebelum pemilik mengganti env Vercel
-    (`DATABASE_URL`, `DIRECT_URL`, `STORAGE_DRIVER=s3`, `AWS_*`; hapus `*SUPABASE*`). Sesaat sebelum
-    dialihkan, jalankan ulang `npx tsx scripts/neon-salin-data.ts` dan `npx tsx scripts/neon-salin-storage.ts`
-    (sumber `.env.local` = Supabase, tujuan `.env.neon` = Neon; keduanya aman diulang, pakai Node 22).
-  - Setelah dialihkan: `.env.local` diarahkan ke Neon (isi dari `.env.neon` + variabel aplikasi lain),
-    kredensial Neon yang sempat tertempel di chat dirotasi (ENV_SETUP §6).
-  - **DB uji kini `hmif_uji`** (Neon, endpoint sama) dengan bucket `hmif-uji-*`; proyek Supabase "Testing"
-    tidak dipakai lagi (cadangan env lama: `.env.test.supabase`).
+- **2026-12-07, LIVE di Neon** (`main` = 46bcbc5 + commit sesudahnya; deploy Production Vercel sukses).
+  Pindah dari Supabase ke **Neon** (ADR-078): database `neondb` + Neon Object Storage
+  (`hmif-private`/`hmif-public`), login mandiri (`kredensial` + `sesi_login`, migrasi 065; password lama
+  tetap berlaku), polling adaptif (1,5 detik aktif / 15 detik diam) menggantikan Supabase Realtime, Prisma
+  lewat `@prisma/adapter-neon`. Panduan env: `docs/ai/ENV_SETUP.md` §1, §7, §9.
+  - Env Vercel sudah diganti pemilik (Neon + `AWS_*` + `STORAGE_*`; variabel Supabase dihapus). Data
+    disalin ulang sesaat sebelum push (1.104 baris, 14/15 akun membawa hash password lama, 60/60 berkas).
+    Migrasi s.d. 065 (termasuk 061–064) sudah di `neondb` dan `hmif_uji`.
+  - Cek situs live 2026-12-07: `/login` 200, API tanpa sesi 401, login salah → pesan generik,
+    `/api/berkas-publik/aset/*` 200 dan prefix lain 404; 42 rute dasbor dibuka dengan sesi sementara untuk
+    Ketua, Kadept, Bendahara, Sekretaris (sesi dihapus sesudahnya): tidak ada 500, 404 hanya rute di luar peran.
+  - **`.env.local` kini menunjuk Neon produksi.** Cadangan env Supabase: `.env.local.supabase` (sumber
+    `scripts/neon-salin-*.ts`). Unit test yang menyentuh DB/storage memuat `.env.test` lewat
+    `lib/testing/env-uji.ts` dan membuang kredensial bila menunjuk produksi — dulu mereka memuat
+    `.env.local` dan menulis ke produksi (itulah asal akun `audit-context@uji.test`, kini nonaktif).
+  - **Akun inti produksi** (periode aktif "Kabinet Vardhana 2026/2027", dulu "Periode Uji E2E"): Ketua
+    `dimas@hmif.test` (KETUA+ADMIN), Admin `admin@hmif.test`, Kadept `kadept.<dept>@hmif.test` (6),
+    Bendahara `bendahara@hmif.test` (BENDUM, NIM sementara 7737200002), Sekretaris `sekretaris@hmif.test`
+    (SEKUM, NIM sementara 7737200003). Semua memakai password bersama yang diketik pemilik; dua akun BPH
+    baru memakai salinan hash password `admin@` (Claude tidak pernah melihat/menyetel password).
+  - Audit keamanan Neon 2026-12-07: peran `anon`/`authenticated` tidak bisa login, tidak ada grant ke
+    `anon`/PUBLIC, `kredensial`/`sesi_login` deny-all untuk peran klien, semua SECURITY DEFINER memakai
+    `search_path`. Koneksi aplikasi `neondb_owner` (bypass RLS) — sama seperti `postgres` di Supabase;
+    lingkup dipaksakan di JS, RLS menjaga akses langsung.
+  - **Sisa untuk pemilik:** rotasi password DB Neon dan access key S3 (sempat tertempel di chat) lalu
+    perbarui Vercel, `.env.local`, `.env.neon`, `.env.test`; pastikan `ASPIRASI_KUNCI` ada di Vercel
+    (nilai sama dengan `.env.local`, tanpa itu aspirasi terenkripsi tidak terbaca); cabut secret key
+    Supabase / hapus proyek Supabase setelah beberapa hari stabil. Lalu `@supabase/*` boleh dilepas.
+  - **DB uji `hmif_uji`** (Neon, endpoint sama) dengan bucket `hmif-uji-*`: `npm run uji -- <perintah>`.
+    Proyek Supabase "Testing" tidak dipakai lagi (cadangan env lama: `.env.test.supabase`).
   - Jebakan lingkungan: jaringan mesin pengembang tidak menjangkau sebagian alamat IPv6 Neon. Engine TCP
     Prisma macet karenanya — itulah alasan adapter Neon (WebSocket). Skrip postgres.js tidak terdampak.
     Selalu jalankan dengan Node 22 (`node-v22.23.2-win-x64` di AppData), bukan Node 20 bawaan sistem.
+    Di Git Bash, argumen berawalan `/` diubah jadi path Windows — pakai `MSYS_NO_PATHCONV=1`.
 
-- **2026-12-01, di branch, BELUM di-push/merge:** cakupan radar (ADR-076: lomba akademik maks. nasional,
-  Devpost dihapus; Mikat luring hanya Banten–Jabodetabek–Bandung; sponsor dari situs kampus/himpunan,
-  lokasi perusahaan, label "Data otomatis") dan pendataan prestasi + sertifikat bakat (ADR-077: form
-  publik `/prestasi`, kompresi berkas browser + server, tab Apresiasi Prestasi di Kominfo, tab Mahasiswa
-  Berprestasi di Internal dengan impor/ekspor Excel).
-  - **Migrasi 063 dan 064 sudah di DB Testing, BELUM di produksi.** Produksi juga masih menyimpan 31 lomba
-    Devpost + 2 lomba internasional berstatus KANDIDAT_AI dan 3 bukti berketerangan lama ("Ditemukan radar
-    otomatis…") — dibersihkan saat deploy setelah izin pemilik.
+- **2026-12-01 (kini live):** cakupan radar (ADR-076: lomba akademik maks. nasional, Devpost dihapus;
+  Mikat luring hanya Banten–Jabodetabek–Bandung; sponsor dari situs kampus/himpunan, lokasi perusahaan,
+  label "Data otomatis") dan pendataan prestasi + sertifikat bakat (ADR-077: form publik `/prestasi`,
+  kompresi berkas browser + server, tab Apresiasi Prestasi di Kominfo, tab Mahasiswa Berprestasi di
+  Internal dengan impor/ekspor Excel). Sisa lomba Devpost/internasional dan bukti berketerangan lama
+  sudah tidak ada di produksi (dicek 2026-12-07).
 
-- **2026-11-30, di branch, BELUM di-push/merge:** peminjaman ruangan hanya Sekretaris (ADR-072, migrasi
-  061), radar lomba otomatis infolomba.id + Devpost + Bing News (ADR-073), "Lagi tren" + ide AI untuk
-  Kominfo (ADR-074), radar bukti sponsor/company visit (ADR-075, migrasi 062). Radar berjalan dari cron
-  harian (`lib/radar/harian.ts`) dan tombol di masing-masing ruang.
-  - **Migrasi 061 dan 062 sudah di DB Testing, BELUM di produksi** — perlu izin pemilik. Tanpa 062,
-    menolak perusahaan temuan radar di produksi gagal (constraint `asal`).
-  - **Akun DB utama dirombak 2026-11-30:** 14 akun `@hmif.test` (`dimas` Ketua+Admin, `admin`,
-    `kadept.<dept>`, `anggota.<dept>`), satu password bersama yang diketik pemilik sendiri lewat skrip
-    terminal. Claude tidak menyetel password di DB utama. Akun `e2e-*` hanya di DB Testing.
-  - Sumber yang dinilai dan ditolak (Google News, infolombait, eventkampus, Instagram) tercatat di ADR-073.
+- **2026-11-30 (kini live):** peminjaman ruangan hanya Sekretaris (ADR-072, migrasi 061), radar lomba
+  otomatis (ADR-073), "Lagi tren" + ide AI untuk Kominfo (ADR-074), radar bukti sponsor/company visit
+  (ADR-075, migrasi 062). Radar berjalan dari cron harian (`lib/radar/harian.ts`) dan tombol di
+  masing-masing ruang. Sumber yang dinilai dan ditolak tercatat di ADR-073.
 
-- **Database produksi berisi data aktual** sejak 2026-11-03 (data dummy dihapus atas permintaan
-  pemilik; backup JSON sebelum bersih di luar repo, `D:\Software\HMIF_Center\backup-db\`). Semua uji
-  yang menulis data berjalan ke proyek Supabase **"Testing"** lewat `npm run uji -- <perintah>`.
-  Skrip uji menolak target produksi. Cara pakai: `docs/ai/ENV_SETUP.md` § 9.
-- **Branch kerja:** `claude/sharp-gates-ngoq4i`. `main` terakhir di-merge pada b6e4f05 (2026-11-28: desain v3 + keenam
-  Ruang Departemen), deploy Vercel sukses. Commit sesudahnya belum di-push sampai pemilik meminta.
+- **Database produksi berisi data aktual** sejak 2026-11-03 (backup JSON sebelum bersih di luar repo,
+  `D:\Software\HMIF_Center\backup-db\`). Jangan jalankan `seed:*`, `db:reset`, `db:test`, `test:e2e`
+  ke produksi; skrip uji menolak target produksi (`scripts/jaga-produksi.ts`). Cara pakai: ENV_SETUP § 9.
+- **Branch kerja:** `claude/sharp-gates-ngoq4i`, di-merge ke `main` 2026-12-07 (push `main` = deploy Production).
 - **Pekerjaan berikutnya, berurutan:**
   1. Fondasi visual sesuai `docs/ai/REFERENSI_DESAIN_V3.md` (disetujui 2026-11-15: shadcn di mana ada,
      Beranda memakai blok `dashboard-01`). Dependency baru dicatat di ADR dulu.

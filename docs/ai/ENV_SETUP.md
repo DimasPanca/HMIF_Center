@@ -247,3 +247,9 @@ berhenti dengan pesan "DITOLAK" bila `DATABASE_URL`/`DIRECT_URL` menunjuk databa
 produksi (atau proyek Supabase lama). `npm run uji` juga menolak bila `.env.test` masih berisi placeholder
 `ISI_`, menunjuk produksi, atau memakai bucket produksi. `db:migrate` tetap boleh ke produksi, tetapi hanya
 setelah migrasinya lulus di DB uji.
+
+**Unit test (`npm run verify`)** yang menyentuh database/storage sungguhan (`session`, `audit-context`,
+`storage adapter`) memuat `.env.test` lewat `lib/testing/env-uji.ts`, bukan `.env.local` — sejak
+2026-12-07 `.env.local` menunjuk Neon produksi. Bila nilai yang termuat tetap menunjuk produksi, kredensial
+dibuang dan test tersebut dilewati. Cadangan env Supabase lama ada di `.env.local.supabase` (sumber
+`scripts/neon-salin-data.ts`/`neon-salin-storage.ts`).
