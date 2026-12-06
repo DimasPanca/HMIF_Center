@@ -5,7 +5,7 @@
  * kendala di periode berjalan memicu `router.refresh()`, sehingga kartu "Kendala kritis" diisi ulang dari
  * server tanpa muat ulang manual.
  *
- * ADR-078: dulu langganan Supabase Realtime; kini sidik versi berkala (`useVersiBerkala`, ±8 detik).
+ * ADR-078: dulu langganan Supabase Realtime; kini sidik versi berkala (`useVersiBerkala`, 1,5 detik saat aktif).
  */
 
 import { useRouter } from 'next/navigation';

@@ -9,6 +9,7 @@
  * Sumber: SYSTEM_DESIGN §14.2 · docs/ai/tasks/P1-fondasi.md T-043
  */
 
+import { PrismaNeon } from '@prisma/adapter-neon';
 import { PrismaClient } from '@prisma/client';
 
 // Modul ini menyentuh kredensial database dan tidak boleh pernah ikut ke bundle
@@ -37,20 +38,50 @@ function urlPooler(url: string): string {
   return url + (url.includes('?') ? '&' : '?') + 'pgbouncer=true';
 }
 
+/**
+ * URL untuk driver Neon (ADR-078): hanya `sslmode` yang dipertahankan. Parameter khusus Prisma/pgbouncer
+ * (`pgbouncer`, `connect_timeout`, `channel_binding`) akan dikirim sebagai parameter startup dan ditolak.
+ */
+function urlNeon(url: string): string {
+  const u = new URL(url);
+  for (const k of [...u.searchParams.keys()]) if (k !== 'sslmode') u.searchParams.delete(k);
+  return u.toString();
+}
+
+/** true bila DATABASE_URL menunjuk host Neon. */
+function hostNeon(url: string): boolean {
+  try {
+    return new URL(url).hostname.endsWith('.neon.tech');
+  } catch {
+    return false;
+  }
+}
+
 function buatKlien(): PrismaClient {
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error('Environment variable DATABASE_URL belum diisi. Jalankan: npm run check:env');
   }
 
-  // Batas transaksi interaktif. Bawaan Prisma (5 detik) cukup untuk produksi di Singapura; DB uji
-  // berada jauh (Sydney) sehingga `.env.test` menaikkannya. Kosong = bawaan Prisma.
+  // Batas transaksi interaktif. Kosong = bawaan Prisma (5 detik).
   const batas = Number(process.env.PRISMA_TX_TIMEOUT_MS);
-  return new PrismaClient({
-    datasources: { db: { url: urlPooler(url) } },
-    log: process.env.NODE_ENV === 'production' ? ['error'] : ['warn', 'error'],
+  const opsi = {
+    log: (process.env.NODE_ENV === 'production' ? ['error'] : ['warn', 'error']) as ('warn' | 'error')[],
     ...(batas > 0 ? { transactionOptions: { timeout: batas, maxWait: batas } } : {}),
-  });
+  };
+
+  // Neon (ADR-078): lewat driver adapter `@neondatabase/serverless` (WebSocket, port 443), bukan engine
+  // TCP bawaan Prisma. Alasannya: engine Rust tidak punya fallback IPv4 — di jaringan yang sebagian alamat
+  // IPv6 Neon-nya tak terjangkau, koneksinya macet sampai pool timeout. Driver berbasis Node memakai
+  // happy-eyeballs, dan WebSocket adalah jalur yang direkomendasikan Neon untuk serverless (Vercel).
+  if (hostNeon(url)) {
+    if (typeof WebSocket === 'undefined') {
+      throw new Error('Driver Neon butuh WebSocket bawaan Node 22+. Jalankan dengan Node 22 (lihat .nvmrc).');
+    }
+    return new PrismaClient({ adapter: new PrismaNeon({ connectionString: urlNeon(url) }), ...opsi });
+  }
+
+  return new PrismaClient({ datasources: { db: { url: urlPooler(url) } }, ...opsi });
 }
 
 // Singleton. Tanpa ini, hot reload Next.js membuat pool baru setiap kali
