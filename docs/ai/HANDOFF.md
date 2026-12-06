@@ -22,9 +22,27 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 ---
 
-## 0. Keadaan terbaru (2026-12-01) — baca ini dulu
+## 0. Keadaan terbaru (2026-12-06) — baca ini dulu
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
+
+- **2026-12-06, commit lokal di `main`, BELUM di-push:** pindah dari Supabase ke **Neon** (ADR-078).
+  Database `neondb` + Neon Object Storage (`hmif-private`/`hmif-public`), login mandiri (`kredensial` +
+  `sesi_login`, migrasi 065; password lama tetap berlaku), polling adaptif (1,5 detik aktif / 15 detik diam) menggantikan Supabase Realtime,
+  Prisma lewat `@prisma/adapter-neon`. Panduan env: `docs/ai/ENV_SETUP.md` §1, §7, §9.
+  - **Data & berkas produksi sudah disalin ke Neon** (2026-12-06, 1.040 baris, 14/15 akun membawa hash
+    password lama, 60 berkas). Migrasi 065 sudah di `neondb` dan `hmif_uji`.
+  - **Vercel MASIH memakai Supabase.** Jangan push/merge sebelum pemilik mengganti env Vercel
+    (`DATABASE_URL`, `DIRECT_URL`, `STORAGE_DRIVER=s3`, `AWS_*`; hapus `*SUPABASE*`). Sesaat sebelum
+    dialihkan, jalankan ulang `npx tsx scripts/neon-salin-data.ts` dan `npx tsx scripts/neon-salin-storage.ts`
+    (sumber `.env.local` = Supabase, tujuan `.env.neon` = Neon; keduanya aman diulang, pakai Node 22).
+  - Setelah dialihkan: `.env.local` diarahkan ke Neon (isi dari `.env.neon` + variabel aplikasi lain),
+    kredensial Neon yang sempat tertempel di chat dirotasi (ENV_SETUP §6).
+  - **DB uji kini `hmif_uji`** (Neon, endpoint sama) dengan bucket `hmif-uji-*`; proyek Supabase "Testing"
+    tidak dipakai lagi (cadangan env lama: `.env.test.supabase`).
+  - Jebakan lingkungan: jaringan mesin pengembang tidak menjangkau sebagian alamat IPv6 Neon. Engine TCP
+    Prisma macet karenanya — itulah alasan adapter Neon (WebSocket). Skrip postgres.js tidak terdampak.
+    Selalu jalankan dengan Node 22 (`node-v22.23.2-win-x64` di AppData), bukan Node 20 bawaan sistem.
 
 - **2026-12-01, di branch, BELUM di-push/merge:** cakupan radar (ADR-076: lomba akademik maks. nasional,
   Devpost dihapus; Mikat luring hanya Banten–Jabodetabek–Bandung; sponsor dari situs kampus/himpunan,

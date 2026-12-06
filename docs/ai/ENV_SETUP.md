@@ -14,96 +14,70 @@ npm run check:env                # setelah T-010
 
 ---
 
-## 1. Supabase
+## 1. Neon — database dan storage (ADR-078)
 
-Project MVP: **`hmif-center-dev`** · region **Southeast Asia (Singapore)** `ap-southeast-1`.
+Sejak 2026-12-06 database dan berkas pindah dari Supabase ke **Neon** (proyek di Singapura, `ap-southeast-1`).
+Login tidak lagi lewat Supabase Auth — lihat [ADR-078](../adr/ADR-078-pindah-ke-neon.md).
 
-### 1.1 URL dan API key
+### 1.1 Connection string database
 
-Dashboard Supabase → **Project Settings → API Keys**
+Dashboard Neon → proyek → **Connect**. Dibutuhkan **dua** nilai:
+
+| Variable | Mode | Dipakai |
+|---|---|---|
+| `DATABASE_URL` | **Pooled** (host berakhiran `-pooler`), tambahkan `pgbouncer=true` | Runtime aplikasi (Prisma lewat `@prisma/adapter-neon`, middleware lewat driver HTTP Neon) |
+| `DIRECT_URL` | **Direct** (host tanpa `-pooler`) | Migrasi, `db:test`, skrip administratif |
+
+```
+# DATABASE_URL — pooled
+postgresql://neondb_owner:<PASSWORD>@ep-<id>-pooler.<region>.aws.neon.tech/neondb?sslmode=require&pgbouncer=true
+
+# DIRECT_URL — direct
+postgresql://neondb_owner:<PASSWORD>@ep-<id>.<region>.aws.neon.tech/neondb?sslmode=require
+```
+
+Hapus `channel_binding=require` bila dashboard menambahkannya. Database produksi: `neondb`; database uji:
+`hmif_uji` di endpoint yang sama (bagian 9). Aplikasi butuh **Node 22** (WebSocket bawaan untuk driver Neon).
+
+**Database baru dari kosong:** pasang shim fungsi khas Supabase dulu, baru migrasi.
+
+```bash
+npx tsx --env-file=.env.neon scripts/neon-shim.ts     # auth.uid(), peran anon/authenticated/service_role, schema extensions
+npx tsx --env-file=.env.neon scripts/db.ts migrate
+npm run db:ping                                       # koneksi, extension, tabel login, bucket
+```
+
+### 1.2 Storage — Neon Object Storage (S3-compatible)
+
+| Variable | Isi |
+|---|---|
+| `STORAGE_DRIVER` | `s3` (kosong = `s3`) |
+| `AWS_ENDPOINT_URL_S3` | endpoint S3 dari dashboard Neon |
+| `AWS_REGION` | region dari dashboard |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | **RAHASIA.** Kunci akses storage |
+| `STORAGE_BUCKET_PRIVATE` / `STORAGE_BUCKET_PUBLIC` | `hmif-private` / `hmif-public` (bawaan) |
+
+| Bucket | Akses | Isi |
+|---|---|---|
+| `hmif-private` | Hanya signed URL ≤ 1 jam | Turunan nota, TTD, dokumen, template, backup, sertifikat ([ADR-011](../adr/ADR-011-privasi-turunan-nota.md)) |
+| `hmif-public` | Lewat rute `/api/berkas-publik/<key>` | Hanya `avatar/` dan `aset/` |
+
+Bucket tidak pernah dibuka publik langsung; rute aplikasi menolak key di luar prefix publik.
+
+### 1.3 Kunci AI (Dhana)
 
 | Variable | Diambil dari | Catatan |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Project URL | Bentuknya `https://<project-ref>.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | **Publishable key** | Boleh terekspos ke browser |
-| `SUPABASE_SECRET_KEY` | **Secret key** | **RAHASIA.** Melewati seluruh RLS |
 | `GEMINI_API_KEY` | Google AI Studio → API key | **RAHASIA.** Untuk Dhana (ADR-060); server saja, tanpa awalan `NEXT_PUBLIC_`. Kosong = Dhana menjawab "belum dikonfigurasi". |
 | `GEMINI_MODEL` | — | Opsional, bawaan `gemini-2.5-flash`. |
 | `GROQ_API_KEY` | console.groq.com → API Keys (`gsk_…`) | **RAHASIA.** Cadangan pertama Dhana bila Gemini gagal (ADR-063). Model: `GROQ_MODEL`, bawaan `openai/gpt-oss-120b`. |
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys (`sk-or-…`) | **RAHASIA.** Cadangan kedua Dhana. Model: `OPENROUTER_MODEL`, bawaan `openai/gpt-4o-mini` (memakai saldo OpenRouter). |
 
-> **Format kunci baru.** Project Supabase yang dibuat sejak 2025 menerbitkan kunci berformat
-> `sb_publishable_...` dan `sb_secret_...`, menggantikan anon/service_role JWT lama yang diawali `eyJ...`.
-> Nama variable-nya sengaja dipertahankan sesuai SYSTEM_DESIGN §20.1 agar tidak ada perubahan kode;
-> yang berubah hanya bentuk nilainya. Keduanya diterima `@supabase/supabase-js`.
+### 1.4 Extension database
 
-**Peran kunci — jangan tertukar:**
-
-| Kunci | Menghormati RLS? | Boleh di browser? | Dipakai untuk |
-|---|:---:|:---:|---|
-| Publishable | Ya | Ya | Auth, Realtime, Storage dari sisi klien |
-| Secret | **Tidak** | **Tidak pernah** | Operasi server yang memang harus melewati RLS: seed, backup, cron |
-
-Memakai secret key untuk operasi yang seharusnya lewat RLS adalah pelanggaran AGENT_RULES §4 no.3.
-
-### 1.2 Connection string database
-
-Dashboard Supabase → **Project Settings → Database → Connection string**
-
-Dibutuhkan **dua** nilai berbeda. Menyamakannya membuat migrasi gagal dengan cara yang membingungkan.
-
-| Variable | Mode | Port | Dipakai |
-|---|---|:---:|---|
-| `DATABASE_URL` | Transaction pooler | **6543** | Runtime aplikasi — banyak koneksi pendek dari serverless |
-| `DIRECT_URL` | Session pooler / koneksi langsung | **5432** | Migrasi, `prisma db pull`, skrip administratif |
-
-Bentuknya:
-
-```
-# DATABASE_URL — transaction pooler
-postgresql://postgres.<project-ref>:<PASSWORD>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
-
-# DIRECT_URL — session pooler
-postgresql://postgres.<project-ref>:<PASSWORD>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres
-```
-
-**`<PASSWORD>`** adalah database password yang diketik saat project dibuat — **bukan** API key.
-Bila lupa: **Project Settings → Database → Reset database password**. Mereset akan memutus koneksi yang sedang berjalan.
-
-Bila password memuat karakter khusus (`@ : / ? # & %`), lakukan URL-encode. Contoh: `p@ss:1` → `p%40ss%3A1`.
-
-### 1.3 Extension database
-
-Ketiga extension ini **wajib** dan diaktifkan lewat SQL Editor sebelum migrasi pertama.
-Tanpa `btree_gist`, seluruh sistem anti-bentrok proker gagal (INV-09).
-
-```sql
-create schema if not exists extensions;
-create extension if not exists "uuid-ossp" with schema extensions;
-create extension if not exists btree_gist  with schema extensions;
-create extension if not exists pg_trgm     with schema extensions;
-```
-
-Schema `extensions`, bukan `public` — lihat [ADR-020](../adr/ADR-020-schema-extension.md).
-
-Verifikasi:
-
-```sql
-select extname from pg_extension order by extname;
-```
-
-### 1.4 Bucket storage
-
-Dashboard Supabase → **Storage → New bucket**
-
-| Bucket | Public? | Isi |
-|---|:---:|---|
-| `private` | **Tidak** | Seluruh turunan nota (master, preview, thumbnail), TTD, dokumen, template, backup |
-| `public` | Ya | Hanya logo, stempel, dan avatar |
-
-> **Turunan nota semuanya privat** — lihat [ADR-011](../adr/ADR-011-privasi-turunan-nota.md).
-> Ini menyimpang dari SYSTEM_DESIGN §12.2 yang menaruh preview/thumb di bucket publik.
-> Preview dan thumbnail disajikan lewat signed URL berumur 5 menit, bukan URL publik.
+`uuid-ossp`, `btree_gist`, dan `pg_trgm` dipasang migrasi di schema `extensions`
+([ADR-020](../adr/ADR-020-schema-extension.md)); `npm run db:ping` memeriksanya. Tanpa `btree_gist`
+seluruh anti-bentrok proker gagal (INV-09).
 
 ---
 
@@ -113,7 +87,7 @@ Dashboard Supabase → **Storage → New bucket**
 |---|---|---|
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` saat pengembangan | Di produksi: URL deployment Vercel |
 | `SCHEMA_VERSION` | `1` | Dinaikkan manual saat skema berubah tidak kompatibel. Ditulis ke `manifest.json` backup sebagai `versiSkema`; restore menolak bundel ber-versi lain (T-110/T-112) |
-| `BACKUP_BATAS_VOLUME_MB` | `45` (opsional) | Batas isi satu volume `files/storage-archive*.zip`. Harus di bawah batas unggah objek Supabase Storage (50 MB paket gratis) |
+| `BACKUP_BATAS_VOLUME_MB` | `45` (opsional) | Batas isi satu volume `files/storage-archive*.zip` |
 | `PG_DUMP_PATH` | kosong (opsional) | Path binary `pg_dump` bila tidak di PATH. Tanpa binary (Vercel), backup memakai dump data per tabel dan mencatatnya di manifest |
 | `MAX_UPLOAD_BYTES` | `15728640` | 15 MB, ditetapkan [ADR-014](../adr/ADR-014-batas-upload-nota.md) |
 
@@ -148,25 +122,23 @@ Vercel serverless tidak dapat menjalankan LibreOffice, sehingga `SOFFICE_PATH` h
 ## 4. Google Drive — fase berikutnya
 
 `GDRIVE_ENABLED=false` sampai Service Account HMIF tersedia.
-Selama `false`, `GDRIVE_SERVICE_ACCOUNT_JSON` dan `GDRIVE_BACKUP_FOLDER_ID` boleh kosong dan backup tetap tersimpan di Supabase Storage.
+Selama `false`, `GDRIVE_SERVICE_ACCOUNT_JSON` dan `GDRIVE_BACKUP_FOLDER_ID` boleh kosong dan backup tetap tersimpan di bucket privat Neon.
 
 ---
 
 ## 5. Daftar periksa
 
-Sebelum menjalankan migrasi pertama:
-
 - [ ] `.env.local` ada dan **tidak** muncul di `git status`
-- [ ] `npx tsx scripts/check-env.ts` melaporkan **LULUS**
-- [ ] `DATABASE_URL` dan `DIRECT_URL` **berbeda** (port 6543 vs 5432)
-- [ ] Tiga extension terpasang, terverifikasi lewat `select extname from pg_extension`
-- [ ] Bucket `private` benar-benar tidak publik — coba buka URL objeknya tanpa token, harus ditolak
-- [ ] `SUPABASE_SECRET_KEY` tidak pernah muncul di berkas ber-`"use client"`
+- [ ] `npm run check:env` melaporkan **LULUS**
+- [ ] `DATABASE_URL` (pooled) dan `DIRECT_URL` (direct) **berbeda**
+- [ ] `npm run db:ping` lulus: koneksi, extension, tabel `kredensial`/`sesi_login`, bucket privat menolak akses anonim
+- [ ] `AWS_SECRET_ACCESS_KEY` dan URL database tidak pernah muncul di berkas ber-`"use client"` (`npm run check:secrets`)
 
 ## 6. Bila kredensial bocor
 
-1. Dashboard Supabase → **API Keys → Roll** untuk kunci yang bocor.
-2. **Database → Reset database password**, lalu perbarui `DATABASE_URL` dan `DIRECT_URL`.
+1. Dashboard Neon → **Roles → Reset password** untuk `neondb_owner`, lalu perbarui `DATABASE_URL`/`DIRECT_URL`
+   di `.env.local`, `.env.test`, dan Vercel.
+2. Dashboard Neon → **Object Storage → Access keys**: buat kunci baru, hapus yang lama, perbarui `AWS_*`.
 3. Bangkitkan ulang `CRON_SECRET` dan perbarui di Vercel.
 4. Periksa `audit_log` untuk aktivitas yang tidak dikenali selama rentang kebocoran.
 
@@ -187,14 +159,17 @@ dan *Preview*:
 
 | Variable | Catatan |
 |---|---|
-| `DATABASE_URL` | transaction pooler, port **6543**. Password wajib URL-encoded (`@` menjadi `%40`) |
-| `DIRECT_URL` | session pooler, port **5432**. Dipakai skrip admin, bukan runtime |
-| `NEXT_PUBLIC_SUPABASE_URL` | boleh publik |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | boleh publik ([ADR-018](../adr/ADR-018-penamaan-kunci-supabase.md)) |
-| `SUPABASE_SECRET_KEY` | **jangan pernah** diberi awalan `NEXT_PUBLIC_` |
+| `DATABASE_URL` | Neon **pooled** + `pgbouncer=true`. Password wajib URL-encoded |
+| `DIRECT_URL` | Neon **direct**. Dipakai skrip admin, bukan runtime |
+| `STORAGE_DRIVER` | `s3` |
+| `AWS_ENDPOINT_URL_S3`, `AWS_REGION` | dari dashboard Neon Object Storage |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | **jangan pernah** diberi awalan `NEXT_PUBLIC_` |
 | `NEXT_PUBLIC_APP_URL` | URL deployment, tanpa garis miring di akhir |
 | `CRON_SECRET` | nilai sama dengan yang dipakai penjadwal |
-| `SCHEMA_VERSION`, `MAX_UPLOAD_BYTES`, `STORAGE_*` | sesuai `.env.example` |
+| `SCHEMA_VERSION`, `MAX_UPLOAD_BYTES`, `STORAGE_BUCKET_*` | sesuai `.env.example` |
+
+Sejak ADR-078 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, dan `SUPABASE_SECRET_KEY`
+**dihapus** dari Vercel.
 
 `PDF_ENABLED` dan `GDRIVE_ENABLED` tetap `false` sampai fase yang bersangkutan.
 
@@ -209,8 +184,7 @@ dan *Preview*:
 
 ### Node
 
-`engines.node` disetel `>=20`. Vercel memakai versi Node terbaru yang
-didukungnya selama itu memenuhi syarat tersebut.
+`engines.node` = `22.x` (`.nvmrc` = 22). Node 22 wajib: driver Neon memakai WebSocket bawaan.
 
 ---
 
@@ -220,7 +194,7 @@ Ditetapkan migrasi `015b` dan `015c`. **Perlu diketahui siapa pun yang
 menggarap halaman**, karena gejalanya bukan error melainkan halaman kosong.
 
 1. **Role `anon` tidak memperoleh hak apa pun.** Sebelum pengguna login,
-   Supabase client memakai role `anon`. Setiap query ke tabel `public` akan
+   konteks database memakai role `anon`. Setiap query ke tabel `public` akan
    mengembalikan **nol baris tanpa pesan error**. Jadi halaman yang menampilkan
    data wajib berada di balik autentikasi; halaman publik tidak akan pernah
    menampilkan apa pun.
@@ -247,23 +221,17 @@ menggarap halaman**, karena gejalanya bukan error melainkan halaman kosong.
 
 ## 9. Database uji (`.env.test`)
 
-Sejak 2026-11-03 proyek Supabase di `.env.local` (`szashcqawyhpvlvdtskq`) berisi **data aktual**. Semua
-pengujian yang menulis data berjalan ke proyek terpisah **"Testing"** (`qkveiekmmfyaqtotlmmb`, region
-ap-southeast-2) lewat berkas `.env.test` (di-gitignore oleh `.env.*`).
+Database produksi (`neondb`) berisi **data aktual**. Semua pengujian yang menulis data berjalan ke database
+**`hmif_uji`** di endpoint Neon yang sama, dengan bucket **`hmif-uji-private`/`hmif-uji-public`**, lewat
+berkas `.env.test` (di-gitignore oleh `.env.*`). `.env.test` berisi `DATABASE_URL`/`DIRECT_URL` ke
+`hmif_uji`, `STORAGE_DRIVER=s3`, `AWS_*`, dan nama bucket uji.
 
-**Mengisi `.env.test`** (sekali saja; berkasnya sudah dibuat dari `.env.local` dengan kunci Supabase/DB
-diarahkan ke proyek Testing):
-
-1. `DATABASE_URL` dan `DIRECT_URL`: dari dashboard proyek Testing > **Connect**, salin *Transaction pooler*
-   (port 6543) dan *Session pooler* (port 5432). Ganti `ISI_PASSWORD_DB` dengan password database proyek
-   Testing. Bila host di dashboard berbeda dari isian awal, pakai host dari dashboard.
-2. `SUPABASE_SECRET_KEY`: Project Settings > **API Keys** > Secret keys (`sb_secret_...`).
-
-**Memakainya:** awali perintah dengan `npm run uji --`.
+**Memakainya:** awali perintah dengan `npm run uji --` (dan jalankan dengan Node 22).
 
 ```bash
 npm run uji -- npm run db:reset          # bangun ulang schema dari migrasi
-npm run uji -- npm run seed:e2e-auth     # akun uji e2e
+npm run uji -- npm run seed:e2e-auth     # akun uji e2e (app_user + kredensial)
+npm run uji -- npm run seed:akun-departemen
 npm run uji -- npm run db:test           # test SQL + RLS
 npm run uji -- npm run test:e2e -- --workers=1
 npm run uji -- npm run dev               # dev server yang memakai DB uji
@@ -271,9 +239,11 @@ npm run uji -- npm run dev               # dev server yang memakai DB uji
 
 Skrip repo, tes e2e, dan Next.js mendahulukan `process.env` di atas `.env.local`, jadi nilai `.env.test`
 yang dipakai. Sebelum `test:e2e`, matikan dev server lain: Playwright memakai ulang server yang sudah
-hidup, dan server itu memuat `.env.local`.
+hidup. Di mode dev, halaman pertama butuh ±12 detik untuk dikompilasi; panaskan server dulu sebelum suite
+e2e supaya test pertama tidak gagal karena batas waktu.
 
-**Pengaman produksi** (`scripts/jaga-produksi.ts`): `db:reset`, `db:test`, `seed:e2e-auth`,
-`seed:e2e-proker`, `seed:demo`, dan `test:e2e` berhenti dengan pesan "DITOLAK" bila targetnya proyek
-produksi. `npm run uji` juga menolak bila `.env.test` masih berisi placeholder `ISI_` atau menunjuk
-produksi. `db:migrate` tetap boleh ke produksi, tetapi hanya setelah migrasinya lulus di DB uji.
+**Pengaman produksi** (`scripts/jaga-produksi.ts`): `db:reset`, `db:test`, `seed:*`, dan `test:e2e`
+berhenti dengan pesan "DITOLAK" bila `DATABASE_URL`/`DIRECT_URL` menunjuk database `neondb` di endpoint
+produksi (atau proyek Supabase lama). `npm run uji` juga menolak bila `.env.test` masih berisi placeholder
+`ISI_`, menunjuk produksi, atau memakai bucket produksi. `db:migrate` tetap boleh ke produksi, tetapi hanya
+setelah migrasinya lulus di DB uji.
