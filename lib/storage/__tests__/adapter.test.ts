@@ -15,23 +15,10 @@
  * Sumber: docs/ai/tasks/P1-fondasi.md T-044 · SYSTEM_DESIGN §12, §18.1 · INV-19
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
+import { muatEnvUji } from '@/lib/testing/env-uji';
 import { afterAll, describe, expect, it } from 'vitest';
 
-// .env.local dimuat manual — vitest tidak membacanya.
-const AKAR = path.resolve(import.meta.dirname, '..', '..', '..');
-const berkasEnv = path.join(AKAR, '.env.local');
-if (fs.existsSync(berkasEnv)) {
-  for (const baris of fs.readFileSync(berkasEnv, 'utf8').split(/\r?\n/)) {
-    const t = baris.trim();
-    if (!t || t.startsWith('#')) continue;
-    const i = t.indexOf('=');
-    if (i === -1) continue;
-    const nama = t.slice(0, i).trim();
-    if (!process.env[nama]) process.env[nama] = t.slice(i + 1).trim();
-  }
-}
+muatEnvUji();
 
 const {
   bucketUntuk,
@@ -218,7 +205,7 @@ describe.skipIf(!adaKredensial)('batas umur signed URL', () => {
 });
 
 // ===========================================================================
-// BAGIAN NYATA — terhadap bucket dev sungguhan
+// BAGIAN NYATA — terhadap bucket uji sungguhan (hmif-uji-*, dari .env.test)
 // ===========================================================================
 
 const UJI = `uji-t044-${Date.now()}`;

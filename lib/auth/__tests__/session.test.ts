@@ -16,22 +16,11 @@
  * Sumber: docs/ai/tasks/P1-fondasi.md T-045 · PRD F-1.1 · USER_FLOW §2.3
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
+import { muatEnvUji } from '@/lib/testing/env-uji';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const AKAR = path.resolve(import.meta.dirname, '..', '..', '..');
-const berkasEnv = path.join(AKAR, '.env.local');
-if (fs.existsSync(berkasEnv)) {
-  for (const baris of fs.readFileSync(berkasEnv, 'utf8').split(/\r?\n/)) {
-    const t = baris.trim();
-    if (!t || t.startsWith('#')) continue;
-    const i = t.indexOf('=');
-    if (i === -1) continue;
-    const nama = t.slice(0, i).trim();
-    if (!process.env[nama]) process.env[nama] = t.slice(i + 1).trim();
-  }
-}
+// Env uji (.env.test → hmif_uji, bucket hmif-uji-*), bukan .env.local yang menunjuk produksi.
+muatEnvUji();
 
 const adaDb = Boolean(process.env.DATABASE_URL);
 

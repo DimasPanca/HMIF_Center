@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/neon-salin-storage.ts
  *
- * Sumber dari `.env.local` (Supabase, HANYA DIBACA), tujuan dari `.env.neon`. Key tetap sama, jadi baris
+ * Sumber dari `.env.local.supabase` (cadangan env Supabase, HANYA DIBACA), tujuan dari `.env.neon`. Key tetap sama, jadi baris
  * database yang menyimpan key tidak perlu diubah. Berkas yang sudah ada di tujuan dengan ukuran sama
  * dilewati, sehingga aman dijalankan ulang sesaat sebelum pindah.
  */
@@ -42,9 +42,9 @@ const MIME: Record<string, string> = {
 };
 
 async function utama(): Promise<void> {
-  const a = bacaEnv('.env.local');
+  const a = bacaEnv('.env.local.supabase');
   const b = bacaEnv('.env.neon');
-  if (!a.NEXT_PUBLIC_SUPABASE_URL || !a.SUPABASE_SECRET_KEY) throw new Error('.env.local tidak memuat kredensial Supabase.');
+  if (!a.NEXT_PUBLIC_SUPABASE_URL || !a.SUPABASE_SECRET_KEY) throw new Error('.env.local.supabase tidak memuat kredensial Supabase.');
   if (!/neon\.tech/.test(b.AWS_ENDPOINT_URL_S3 ?? '')) throw new Error('.env.neon tidak memuat endpoint Neon Object Storage.');
 
   const sumber = new SupabaseStorageAdapter(

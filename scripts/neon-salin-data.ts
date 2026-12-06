@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/neon-salin-data.ts
  *
- * Sumber `.env.local` (Supabase) HANYA DIBACA; tujuan `.env.neon` (Neon). Neon dikosongkan dulu (kecuali
+ * Sumber `.env.local.supabase` (cadangan env Supabase) HANYA DIBACA; tujuan `.env.neon` (Neon). Neon dikosongkan dulu (kecuali
  * `_migrasi`) karena migrasi mengisi data awal dengan ID acak. Trigger pengguna dimatikan selama penyalinan
  * (audit, updated_at, validasi tanggal, penolak TRUNCATE audit_log) supaya baris tersalin apa adanya; foreign
  * key tetap ditegakkan, jadi urutan tabel mengikuti graf FK. Jalankan ulang sesaat sebelum pindah.
@@ -30,12 +30,12 @@ function bacaEnv(berkas: string): Record<string, string> {
 }
 
 async function utama(): Promise<void> {
-  const eSup = bacaEnv('.env.local');
+  const eSup = bacaEnv('.env.local.supabase');
   const eNeon = bacaEnv('.env.neon');
   const urlSup = eSup.DIRECT_URL || eSup.DATABASE_URL || '';
   const urlNeon = eNeon.DIRECT_URL || '';
   if (!/\.neon\.tech\b/.test(urlNeon)) throw new Error('Tujuan (.env.neon) bukan Neon, berhenti.');
-  if (!/supabase/.test(urlSup)) throw new Error('Sumber (.env.local) bukan Supabase, berhenti.');
+  if (!/supabase/.test(urlSup)) throw new Error('Sumber (.env.local.supabase) bukan Supabase, berhenti.');
   const sup = postgres(urlSup, { ssl: 'require', max: 1, onnotice: () => {} });
   const neon = postgres(urlNeon, { ssl: 'require', max: 1, onnotice: () => {} });
   try {
