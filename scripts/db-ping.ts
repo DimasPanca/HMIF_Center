@@ -1,23 +1,20 @@
 /**
- * db-ping — memverifikasi bahwa provisioning Supabase benar-benar siap dipakai.
+ * db-ping — memverifikasi bahwa database Neon dan Neon Object Storage siap dipakai (ADR-078).
  *
  *   npx tsx scripts/db-ping.ts
  *
- * Memeriksa empat hal, masing-masing dengan kesimpulan LULUS / GAGAL / DILEWATI:
+ * Memeriksa, masing-masing dengan kesimpulan LULUS / GAGAL / DILEWATI:
  *
- *   1. REST endpoint hidup dan publishable key diterima
- *   2. Secret key diterima dan berbeda perannya dari publishable key
- *   3. Bucket `private` dan `public` ada, dan `private` benar-benar tidak publik
- *   4. Koneksi Postgres hidup, versi >= 15, tiga extension wajib terpasang
+ *   1. Koneksi Postgres hidup, versi >= 15, tiga extension wajib terpasang
+ *   2. Tabel login mandiri (`kredensial`, `sesi_login`) ada
+ *   3. Bucket privat & publik ada, dan bucket privat menolak akses tanpa tanda tangan
  *
- * Pemeriksaan 4 dilewati bila DATABASE_URL belum diisi atau paket `pg` belum
- * terpasang (skrip ini dipakai sejak T-004, sebelum `npm install` pertama).
- *
- * Sumber: docs/ai/tasks/P0-prasyarat.md T-004 · docs/ai/ENV_SETUP.md
+ * Sumber: docs/ai/tasks/P0-prasyarat.md T-004 · docs/ai/ENV_SETUP.md · ADR-078
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import postgres from 'postgres';
 
 type Hasil = 'LULUS' | 'GAGAL' | 'DILEWATI';
@@ -48,56 +45,38 @@ function bacaEnv(): Record<string, string> {
   return env;
 }
 
-/**
- * Endpoint sengaja dibedakan per jenis kunci.
- * `/rest/v1/` (spec OpenAPI) hanya menerima secret key — publishable key ditolak 401
- * di sana secara desain, bukan karena kuncinya salah. Publishable key diuji lewat
- * `/auth/v1/settings`, yang memang jalur pemakaiannya dari browser.
- */
-async function cekRest(url: string, kunci: string, label: string, endpoint: string) {
-  try {
-    const res = await fetch(`${url}${endpoint}`, {
-      headers: { apikey: kunci, Authorization: `Bearer ${kunci}` },
-    });
-    if (res.status === 401 || res.status === 403) {
-      catat(label, 'GAGAL', `kunci ditolak (HTTP ${res.status}) — periksa nilainya di dashboard`);
-      return;
-    }
-    if (!res.ok && res.status !== 404) {
-      catat(label, 'GAGAL', `HTTP ${res.status} ${res.statusText}`);
-      return;
-    }
-    catat(label, 'LULUS', `${endpoint} menerima kunci (HTTP ${res.status})`);
-  } catch (err) {
-    catat(label, 'GAGAL', `tidak dapat menghubungi ${url} — ${(err as Error).message}`);
+async function cekBucket(env: Record<string, string>) {
+  const driver = env.STORAGE_DRIVER || 's3';
+  if (driver !== 's3') {
+    catat('Bucket storage', 'DILEWATI', `STORAGE_DRIVER=${driver}, bukan s3`);
+    return;
   }
-}
-
-async function cekBucket(url: string, secret: string) {
+  const endpoint = env.AWS_ENDPOINT_URL_S3;
+  if (!endpoint || !env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY) {
+    catat('Bucket storage', 'GAGAL', 'AWS_ENDPOINT_URL_S3 / AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY belum diisi');
+    return;
+  }
+  const privat = env.STORAGE_BUCKET_PRIVATE || 'hmif-private';
+  const publik = env.STORAGE_BUCKET_PUBLIC || 'hmif-public';
+  const s3 = new S3Client({
+    endpoint,
+    region: env.AWS_REGION || 'auto',
+    forcePathStyle: true,
+    credentials: { accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY },
+  });
   try {
-    const res = await fetch(`${url}/storage/v1/bucket`, {
-      headers: { apikey: secret, Authorization: `Bearer ${secret}` },
-    });
-    if (!res.ok) {
-      catat('Bucket storage', 'GAGAL', `tidak dapat membaca daftar bucket (HTTP ${res.status})`);
+    for (const b of [privat, publik]) await s3.send(new HeadBucketCommand({ Bucket: b }));
+    // Tanpa tanda tangan, daftar isi bucket privat harus ditolak (ADR-011).
+    const r = await fetch(`${endpoint.replace(/\/+$/, '')}/${privat}?list-type=2`);
+    if (r.ok) {
+      catat('Bucket storage', 'GAGAL', `bucket "${privat}" dapat dibaca tanpa tanda tangan — nota akan bocor (ADR-011)`);
       return;
     }
-    const daftar = (await res.json()) as { name: string; public: boolean }[];
-    const nama = daftar.map((b) => b.name);
-    const kurang = ['private', 'public'].filter((b) => !nama.includes(b));
-
-    if (kurang.length) {
-      catat('Bucket storage', 'GAGAL', `bucket belum ada: ${kurang.join(', ')} (ada: ${nama.join(', ') || 'tidak ada'})`);
-      return;
-    }
-    const priv = daftar.find((b) => b.name === 'private');
-    if (priv?.public) {
-      catat('Bucket storage', 'GAGAL', 'bucket "private" ternyata PUBLIK — nota akan bocor (ADR-011)');
-      return;
-    }
-    catat('Bucket storage', 'LULUS', `private (tidak publik) dan public tersedia — total ${daftar.length} bucket`);
+    catat('Bucket storage', 'LULUS', `${privat} (menolak anonim, HTTP ${r.status}) dan ${publik} tersedia`);
   } catch (err) {
-    catat('Bucket storage', 'GAGAL', (err as Error).message);
+    catat('Bucket storage', 'GAGAL', (err as Error).name + ': ' + (err as Error).message);
+  } finally {
+    s3.destroy();
   }
 }
 
@@ -109,7 +88,7 @@ async function cekPostgres(env: Record<string, string>) {
     return;
   }
 
-  const sql = postgres(conn, { ssl: 'require', max: 1, idle_timeout: 5, connect_timeout: 15 });
+  const sql = postgres(conn, { ssl: 'require', max: 1, idle_timeout: 5, connect_timeout: 15, prepare: false });
   try {
     const versi = (await sql`SHOW server_version`) as unknown as { server_version: string }[];
     const teks = versi[0]?.server_version ?? '0';
@@ -139,6 +118,13 @@ async function cekPostgres(env: Record<string, string>) {
     } else {
       catat('Extension wajib', 'LULUS', `terpasang: ${ada.join(', ')}`);
     }
+
+    const tabel = (await sql`
+      SELECT count(*)::int AS n FROM pg_tables
+      WHERE schemaname = 'public' AND tablename IN ('kredensial', 'sesi_login')
+    `) as unknown as { n: number }[];
+    if (tabel[0]?.n === 2) catat('Tabel login mandiri', 'LULUS', 'kredensial dan sesi_login ada (ADR-078)');
+    else catat('Tabel login mandiri', 'GAGAL', 'kredensial/sesi_login belum ada — jalankan npm run db:migrate');
   } catch (err) {
     catat('Koneksi Postgres', 'GAGAL', (err as Error).message);
     catat('Extension wajib', 'DILEWATI', 'koneksi gagal');
@@ -149,22 +135,10 @@ async function cekPostgres(env: Record<string, string>) {
 
 async function main() {
   const env = bacaEnv();
-  const url = env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  const secret = env.SUPABASE_SECRET_KEY;
+  console.log('\n  db-ping — HMIF Center (Neon, ADR-078)\n');
 
-  console.log('\n  db-ping — HMIF Center\n');
-
-  if (!url || !anon || !secret) {
-    console.error('  Variable Supabase belum lengkap. Jalankan dulu: npx tsx scripts/check-env.ts\n');
-    process.exit(1);
-  }
-  console.log(`  Project: ${url}\n`);
-
-  await cekRest(url, anon, 'Publishable key', '/auth/v1/settings');
-  await cekRest(url, secret, 'Secret key', '/rest/v1/');
-  await cekBucket(url, secret);
   await cekPostgres(env);
+  await cekBucket(env);
 
   const gagal = laporan.filter((l) => l.hasil === 'GAGAL');
   const lewat = laporan.filter((l) => l.hasil === 'DILEWATI');

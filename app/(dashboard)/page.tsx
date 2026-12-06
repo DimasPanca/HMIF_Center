@@ -41,8 +41,6 @@ export default async function BerandaPage() {
       {konteks.roles.some((r) => PEMANTAU_KRITIS.has(r)) ? (
         <PantauKendalaKritis
           periodeId={konteks.periodeId}
-          supabaseUrl={process.env.NEXT_PUBLIC_SUPABASE_URL ?? null}
-          supabaseKey={process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? null}
         />
       ) : null}
 
@@ -71,8 +69,6 @@ export default async function BerandaPage() {
         <MasterGantt
           key={konteks.periodeId}
           periodeId={konteks.periodeId}
-          supabaseUrl={process.env.NEXT_PUBLIC_SUPABASE_URL ?? null}
-          supabaseKey={process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? null}
         />
       </div>
     </main>

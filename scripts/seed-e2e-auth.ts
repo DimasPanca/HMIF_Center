@@ -5,16 +5,15 @@
  *
  *     npm run seed:e2e-auth
  *
- * Setelah itu akunnya menetap di proyek Supabase pengembangan, dan siapa pun
- * yang hanya memegang NEXT_PUBLIC_* dapat menjalankan `npm run test:e2e --
- * login`. Alasannya di `e2e/fixtures/akun.ts`.
+ * Setelah itu akunnya menetap di database uji, dan `npm run test:e2e --
+ * login` dapat dijalankan. Alasannya di `e2e/fixtures/akun.ts`.
+ *
+ * Sejak ADR-078 akun = baris `app_user` + `kredensial` (hash scrypt); cukup
+ * DIRECT_URL, tanpa Admin API Supabase.
  *
  * Idempoten: dijalankan berkali-kali menghasilkan keadaan yang sama.
  * Perlu diulang setelah `npm run db:reset`, karena reset menghapus schema
- * `public` — baris `app_user` dan `periode` ikut hilang, sementara akun
- * Supabase Auth yang hidup di schema `auth` tetap ada. Login dengan akun
- * yang punya kredensial tetapi tanpa baris `app_user` akan ditolak sebagai
- * kredensial salah, dan gejalanya terbaca seperti bug autentikasi.
+ * `public` beserta `app_user`, `kredensial`, dan `periode`.
  *
  * Sumber: docs/ai/tasks/P1-fondasi.md T-045 · PRD F-1.1
  */
@@ -23,7 +22,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import postgres from 'postgres';
 
-import { AKUN, NAMA_PERIODE_UJI, PASSWORD_UJI, type AkunUji } from '../e2e/fixtures/akun';
+import { AKUN, NAMA_PERIODE_UJI } from '../e2e/fixtures/akun';
+import { idAkunUji, setelSandiUji } from './akun-uji';
 import { tolakBilaProduksi } from './jaga-produksi';
 
 const AKAR = path.resolve(import.meta.dirname, '..');
@@ -46,11 +46,6 @@ function bacaEnv(): Record<string, string> {
   return hasil;
 }
 
-interface PenggunaAuth {
-  id: string;
-  email: string;
-}
-
 async function main(): Promise<void> {
   const env = { ...bacaEnv(), ...process.env };
 
@@ -65,69 +60,17 @@ async function main(): Promise<void> {
 
   tolakBilaProduksi('seed:e2e-auth', env);
 
-  const url = env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = env.SUPABASE_SECRET_KEY;
   const koneksi = env.DIRECT_URL ?? env.DATABASE_URL;
-
-  if (!url || !secret || !koneksi) {
-    process.stderr.write(
-      NL + '  Butuh NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY, dan DIRECT_URL.' +
-        NL + '  Skrip ini memang hanya dapat dijalankan pemegang kunci penuh.' + NL + NL,
-    );
+  if (!koneksi) {
+    process.stderr.write(NL + '  Butuh DIRECT_URL (atau DATABASE_URL) database uji.' + NL + NL);
     process.exit(1);
-  }
-
-  const kepala = {
-    apikey: secret,
-    Authorization: `Bearer ${secret}`,
-    'Content-Type': 'application/json',
-  };
-
-  async function daftarPengguna(): Promise<Map<string, string>> {
-    const r = await fetch(`${url}/auth/v1/admin/users?per_page=200`, { headers: kepala });
-    if (!r.ok) throw new Error(`Gagal membaca daftar pengguna: ${r.status} ${await r.text()}`);
-    const j = (await r.json()) as { users?: PenggunaAuth[] };
-    return new Map((j.users ?? []).map((u) => [u.email.toLowerCase(), u.id]));
-  }
-
-  /** Membuat akun bila belum ada; menyetel ulang passwordnya bila sudah. */
-  async function pastikanAkun(a: AkunUji, sudahAda: Map<string, string>): Promise<string> {
-    const ada = sudahAda.get(a.email.toLowerCase());
-
-    if (ada) {
-      // Password disetel ulang supaya keadaannya pasti, apa pun yang terjadi
-      // pada akun itu sebelumnya.
-      const r = await fetch(`${url}/auth/v1/admin/users/${ada}`, {
-        method: 'PUT',
-        headers: kepala,
-        body: JSON.stringify({ password: PASSWORD_UJI, email_confirm: true }),
-      });
-      if (!r.ok) throw new Error(`Gagal memperbarui ${a.email}: ${r.status} ${await r.text()}`);
-      return ada;
-    }
-
-    const r = await fetch(`${url}/auth/v1/admin/users`, {
-      method: 'POST',
-      headers: kepala,
-      body: JSON.stringify({
-        email: a.email,
-        password: PASSWORD_UJI,
-        // Tanpa ini, Supabase menuntut konfirmasi lewat surat yang tidak akan
-        // pernah sampai — domain .test tidak dapat diresolusi.
-        email_confirm: true,
-      }),
-    });
-    if (!r.ok) throw new Error(`Gagal membuat ${a.email}: ${r.status} ${await r.text()}`);
-    const j = (await r.json()) as PenggunaAuth;
-    return j.id;
   }
 
   tulis('');
   tulis('  seed:e2e-auth — akun uji untuk gate login');
   tulis('');
 
-  const sudahAda = await daftarPengguna();
-  const sql = postgres(koneksi, { ssl: 'require', max: 1, connect_timeout: 30, onnotice: () => {} });
+  const sql = postgres(koneksi, { ssl: 'require', max: 1, connect_timeout: 30, prepare: false, onnotice: () => {} });
 
   try {
     // --- periode aktif ----------------------------------------------------
@@ -164,14 +107,16 @@ async function main(): Promise<void> {
 
     // --- akun --------------------------------------------------------------
     for (const [kunci, a] of Object.entries(AKUN)) {
-      const userId = await pastikanAkun(a, sudahAda);
-      const baru = !sudahAda.has(a.email.toLowerCase());
+      const { id: userId, baru } = await idAkunUji(sql, a.email);
 
       if (a.role === null) {
-        // Sengaja TIDAK dibuatkan baris app_user — itulah yang diuji.
-        await sql`DELETE FROM user_role WHERE user_id = ${userId}::uuid`;
-        await sql`DELETE FROM app_user  WHERE id      = ${userId}::uuid`;
-        tulis(`    [${baru ? 'buat' : 'ada '}]   ${a.email.padEnd(28)} auth saja, tanpa app_user`);
+        // Sengaja TIDAK dibuatkan baris app_user — itulah yang diuji. Tanpa app_user tidak ada
+        // kredensial (FK), jadi login-nya harus tak dapat dibedakan dari password salah.
+        if (!baru) {
+          await sql`DELETE FROM user_role WHERE user_id = ${userId}::uuid`;
+          await sql`DELETE FROM app_user  WHERE id      = ${userId}::uuid`;
+        }
+        tulis(`    [ada ]   ${a.email.padEnd(28)} tanpa app_user (sengaja)`);
         continue;
       }
 
@@ -182,6 +127,7 @@ async function main(): Promise<void> {
           SET nama_lengkap = EXCLUDED.nama_lengkap,
               is_active    = EXCLUDED.is_active
       `;
+      await setelSandiUji(sql, userId);
 
       // ANGGOTA dan KADEPT melekat pada satu departemen (CONSTRAINT
       // `role_dept_wajib`, migrasi 003); role lintas-organisasi tidak boleh
@@ -203,7 +149,7 @@ async function main(): Promise<void> {
     }
 
     tulis('');
-    tulis(`    password seluruh akun: ${PASSWORD_UJI}`);
+    tulis('    password seluruh akun: PASSWORD_UJI di e2e/fixtures/akun.ts');
     tulis('');
     tulis('  [ OK ] Siap. Jalankan: npm run test:e2e -- login');
     tulis('');

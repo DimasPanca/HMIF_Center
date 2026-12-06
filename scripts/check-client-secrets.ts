@@ -29,13 +29,15 @@ const RAHASIA = [
   'GDRIVE_SERVICE_ACCOUNT_JSON',
   'DATABASE_URL',
   'DIRECT_URL',
+  'AWS_SECRET_ACCESS_KEY', // Neon Object Storage (ADR-078)
+  'AWS_ACCESS_KEY_ID',
   'GEMINI_API_KEY', // Dhana (ADR-060) — hanya app/api/dhana
   'GROQ_API_KEY', // cadangan Dhana (ADR-063)
   'OPENROUTER_API_KEY', // cadangan Dhana (ADR-063)
 ];
 
 /** Modul yang hanya boleh hidup di server. */
-const MODUL_SERVER = ['@/lib/db', '@/lib/storage', 'postgres', '@prisma/client', 'node:fs'];
+const MODUL_SERVER = ['@/lib/db', '@/lib/storage', '@/lib/auth/sandi', 'postgres', '@prisma/client', 'node:fs', '@aws-sdk/client-s3'];
 
 interface Temuan {
   berkas: string;

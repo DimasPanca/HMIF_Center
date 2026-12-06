@@ -365,33 +365,30 @@ async function main(): Promise<number> {
 
     // -------------------------------------------------------------- S
     console.log('\n  S · berkas privat');
-    const supa = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/+$/, '');
-    const pub = process.env.STORAGE_BUCKET_PUBLIC ?? 'public';
-    const priv = process.env.STORAGE_BUCKET_PRIVATE ?? 'private';
+    // ADR-078: Neon Object Storage. Tanpa tanda tangan, kedua bucket menolak; rute publik aplikasi
+    // (/api/berkas-publik) hanya melayani prefix publik, jadi key nota harus 404 di sana.
+    const s3 = (process.env.AWS_ENDPOINT_URL_S3 ?? '').replace(/\/+$/, '');
+    const pub = process.env.STORAGE_BUCKET_PUBLIC ?? 'hmif-public';
+    const priv = process.env.STORAGE_BUCKET_PRIVATE ?? 'hmif-private';
     const [contoh] = await sql<
       { master_path: string; preview_path: string; thumbnail_path: string }[]
     >`
       SELECT master_path, preview_path, thumbnail_path FROM image ORDER BY created_at DESC LIMIT 1`;
     for (const [jenis, key] of Object.entries(contoh ?? {})) {
-      const rPub = await fetch(`${supa}/storage/v1/object/public/${pub}/${key}`);
-      const rPriv = await fetch(`${supa}/storage/v1/object/public/${priv}/${key}`);
+      const rPub = await fetch(`${s3}/${pub}/${key}`);
+      const rPriv = await fetch(`${s3}/${priv}/${key}`);
+      const rApp = await fetch(`${dasar}/api/berkas-publik/${key}`);
       cek(
-        !rPub.ok && !rPriv.ok,
-        `${jenis} tidak terbuka lewat URL publik (bucket publik ${rPub.status}, privat ${rPriv.status})`,
+        !rPub.ok && !rPriv.ok && rApp.status === 404,
+        `${jenis} tidak terbuka tanpa tanda tangan (bucket publik ${rPub.status}, privat ${rPriv.status}, rute publik ${rApp.status})`,
       );
     }
     const { storage, DETIK_SIGNED_URL } = await import('@/lib/storage');
     if (contoh) {
       const url = await storage.getSignedUrl(contoh.thumbnail_path, DETIK_SIGNED_URL);
-      const token = new URL(url).searchParams.get('token') ?? '';
-      const klaim = JSON.parse(
-        Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8') || '{}',
-      ) as { exp?: number; iat?: number };
+      const umur = Number(new URL(url).searchParams.get('X-Amz-Expires') ?? 0);
       const r = await fetch(url);
-      cek(
-        r.ok && klaim.exp! - klaim.iat! === 300,
-        `signed URL thumbnail terbuka dan berumur ${klaim.exp! - klaim.iat!} detik`,
-      );
+      cek(r.ok && umur === 300, `signed URL thumbnail terbuka dan berumur ${umur} detik`);
     }
     const tanpaSesi = await fetch(
       `${dasar}/api/images/${gambarBaru[0] ?? '00000000-0000-4000-8000-000000000000'}/download`,

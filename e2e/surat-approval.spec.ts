@@ -29,6 +29,7 @@ import sharp from 'sharp';
 
 import { AKUN, PASSWORD_UJI, type AkunUji } from './fixtures/akun';
 import { kunciTtdKetua, type KunciTtd } from './fixtures/kunci-ttd';
+import { hapusBerkasPrivat } from './fixtures/hapus-berkas';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
@@ -53,15 +54,7 @@ function bacaKoneksi(): string {
 
 /** DOCX hasil generate ikut dibersihkan — baris dokumen terhapus kaskade, berkasnya tidak. */
 async function hapusBerkasDokumen(ids: string[]): Promise<void> {
-  const env = bacaEnv();
-  const url = env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
-  const kunci = env.SUPABASE_SECRET_KEY;
-  if (!url || !kunci || ids.length === 0) return;
-  await fetch(`${url}/storage/v1/object/${env.STORAGE_BUCKET_PRIVATE ?? 'private'}`, {
-    method: 'DELETE',
-    headers: { authorization: `Bearer ${kunci}`, apikey: kunci, 'content-type': 'application/json' },
-    body: JSON.stringify({ prefixes: ids.map((id) => `dokumen/surat/${id}.docx`) }),
-  }).catch(() => undefined);
+  await hapusBerkasPrivat(bacaEnv(), ids.map((id) => `dokumen/surat/${id}.docx`));
 }
 
 let sql: ReturnType<typeof postgres>;

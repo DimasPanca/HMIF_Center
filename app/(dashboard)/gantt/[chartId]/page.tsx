@@ -70,8 +70,6 @@ export default async function GanttChartPage({ params }: { params: Promise<{ cha
       <GanttEditor
         awal={data}
         chartId={chartId}
-        supabaseUrl={process.env.NEXT_PUBLIC_SUPABASE_URL ?? null}
-        supabaseKey={process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? null}
       />
     </main>
   );

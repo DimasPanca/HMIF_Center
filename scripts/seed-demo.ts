@@ -113,7 +113,7 @@ async function main(): Promise<number> {
     }
 
     langkah('Akun & Data Pengurus');
-    const akun = await buatAkun(sql, env, latar);
+    const akun = await buatAkun(sql, latar);
     if (hanya.size === 0) await isiDataPengurus(sql, latar, akun);
 
     langkah('Masuk sebagai seluruh pengguna demo');

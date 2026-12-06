@@ -17,8 +17,6 @@
  * gantt-task-tambah, gantt-grup-tambah, gantt-editor-galat.
  */
 
-import { createBrowserClient } from '@supabase/ssr';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import { FolderPlus, Plus } from 'lucide-react';
 import * as React from 'react';
 
@@ -33,6 +31,7 @@ import type { Dependensi } from '@/lib/gantt/skema';
 import type { DataChart, TaskData } from '@/lib/gantt/service';
 import { transformGanttRows } from '@/lib/gantt/transform';
 import { kanalGantt } from '@/lib/realtime/channels';
+import { useVersiBerkala } from '@/lib/realtime/use-versi-berkala';
 
 const HARI_INI = () => new Date().toISOString().slice(0, 10);
 
@@ -57,15 +56,11 @@ export function GanttEditor({
   awal,
   chartId,
   hariIni,
-  supabaseUrl = null,
-  supabaseKey = null,
 }: {
   awal: DataChart;
   chartId: string | null;
   /** `YYYY-MM-DD`; tetap pada harness supaya gambar deterministik. */
   hariIni?: string;
-  supabaseUrl?: string | null;
-  supabaseKey?: string | null;
 }) {
   const [data, setData] = React.useState(awal);
   const [skala, setSkala] = React.useState<Skala>('minggu');
@@ -86,35 +81,9 @@ export function GanttEditor({
     if (r.data) setData(r.data);
   }, [chartId]);
 
-  // Realtime: perubahan task/grup chart ini oleh siapa pun → muat ulang.
-  React.useEffect(() => {
-    if (!chartId || !supabaseUrl || !supabaseKey) return;
-    const klien = createBrowserClient(supabaseUrl, supabaseKey);
-    let dibuang = false;
-    let channel: RealtimeChannel | null = null;
-    let tunda: ReturnType<typeof setTimeout> | null = null;
-    const segarkan = () => {
-      if (tunda) clearTimeout(tunda);
-      tunda = setTimeout(() => void muatUlang(), 300);
-    };
-    void (async () => {
-      const { data: s } = await klien.auth.getSession();
-      if (dibuang) return;
-      void klien.realtime.setAuth(s.session?.access_token ?? null);
-      channel = klien
-        .channel(kanalGantt(chartId))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'gantt_task', filter: `chart_id=eq.${chartId}` }, segarkan)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'gantt_group', filter: `chart_id=eq.${chartId}` }, segarkan)
-        .subscribe();
-    })();
-    const { data: l } = klien.auth.onAuthStateChange((_e, sesi) => void klien.realtime.setAuth(sesi?.access_token ?? null));
-    return () => {
-      dibuang = true;
-      if (tunda) clearTimeout(tunda);
-      l.subscription.unsubscribe();
-      if (channel) void klien.removeChannel(channel);
-    };
-  }, [chartId, supabaseUrl, supabaseKey, muatUlang]);
+  // Perubahan task/grup chart ini oleh siapa pun → muat ulang (ADR-078: sidik versi berkala,
+  // menggantikan Supabase Realtime).
+  useVersiBerkala({ kanal: chartId ? kanalGantt(chartId) : null, onPerubahan: () => void muatUlang() });
 
   const model = React.useMemo(() => {
     const semua = data.task.flatMap((t) => [keHari(t.tanggal_mulai), keHari(t.tanggal_selesai)]);

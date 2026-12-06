@@ -27,10 +27,46 @@
  * Sumber: PRD F-1.1 · USER_FLOW §2.3 · SYSTEM_DESIGN §18.1 · INV-01
  */
 
-import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+import {
+  hashTokenSesi,
+  NAMA_COOKIE_SESI,
+  opsiCookieSesi,
+  PERPANJANG_BILA_SISA_DETIK,
+  tokenSesiWajar,
+  UMUR_SESI_DETIK,
+} from '@/lib/auth/sesi-token';
+import { sqlEdge } from '@/lib/db/edge';
 import { BATAS, cekBatas, ipDari, originSah, respons429 } from '@/lib/security/rate-limit';
+
+/**
+ * Sesi sah (ADR-078): hash token cocok di sesi_login dan belum kedaluwarsa. Bila sisa umurnya kurang dari
+ * PERPANJANG_BILA_SISA_DETIK, kedaluwarsa dimajukan 7 hari dan cookie dipasang ulang. Database tidak
+ * terjangkau = dianggap tanpa sesi (gagal tertutup), bukan dibiarkan lewat.
+ */
+async function sesiSah(req: NextRequest, res: NextResponse, produksi: boolean): Promise<boolean> {
+  const token = req.cookies.get(NAMA_COOKIE_SESI)?.value;
+  if (!tokenSesiWajar(token)) return false;
+  const sql = sqlEdge();
+  if (!sql) return false;
+  try {
+    const hash = await hashTokenSesi(token);
+    const baris = (await sql`
+      SELECT extract(epoch FROM (kedaluwarsa_at - now()))::int AS sisa
+      FROM sesi_login WHERE token_hash = ${hash} AND kedaluwarsa_at > now()`) as { sisa: number }[];
+    if (!baris[0]) return false;
+    if (baris[0].sisa < PERPANJANG_BILA_SISA_DETIK) {
+      await sql`UPDATE sesi_login SET kedaluwarsa_at = now() + make_interval(secs => ${UMUR_SESI_DETIK}::int)
+                WHERE token_hash = ${hash}`;
+      res.cookies.set(NAMA_COOKIE_SESI, token, opsiCookieSesi(produksi));
+    }
+    return true;
+  } catch (e) {
+    console.warn(`[middleware] verifikasi sesi gagal: ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+}
 
 /**
  * Rute yang boleh dibuka tanpa sesi.
@@ -140,10 +176,10 @@ function publik(pathname: string): boolean {
 }
 
 export async function middleware(req: NextRequest) {
-  // Harness diperiksa PALING AWAL, sebelum klien Supabase dibuat.
+  // Harness diperiksa PALING AWAL, sebelum database disentuh.
   //
   // Bukan sekadar demi kecepatan: harness harus dapat dibuka pada mesin yang
-  // tidak memegang kredensial Supabase sama sekali — persis keadaan worktree
+  // tidak memegang kredensial database sama sekali — persis keadaan worktree
   // lane ui. Membuat kliennya lebih dulu akan menggagalkan permintaan itu
   // dengan galat yang tidak ada hubungannya dengan yang sedang diuji.
   const bukanProduksi = process.env.NODE_ENV !== 'production';
@@ -167,41 +203,18 @@ export async function middleware(req: NextRequest) {
   }
 
   // Batas umum 300/menit per IP (§18.3) — hanya produksi (lib/security/rate-limit.ts).
-  // Dijalankan paralel dengan getUser() supaya tidak menambah latensi berurutan.
+  // Dimulai sebelum verifikasi sesi supaya keduanya berjalan paralel.
   const batasUmum = bukanProduksi
     ? null
     : cekBatas(`umum:${ipDari(req.headers)}`, BATAS.umum.batas, BATAS.umum.jendelaDetik);
 
-  // Respons dibuat lebih dulu supaya Supabase punya tempat menulis cookie
-  // yang diperbarui. Sesi 7 hari diperpanjang lewat cookie ini setiap kali
-  // pengguna aktif (PRD F-1.1) — itulah yang membuat "diperpanjang otomatis"
-  // benar-benar terjadi, bukan sekadar tertulis di dokumen.
-  let res = NextResponse.next({ request: req });
+  // Respons dibuat lebih dulu supaya ada tempat menulis cookie yang diperpanjang. Sesi 7 hari
+  // diperpanjang setiap kali pengguna aktif (PRD F-1.1).
+  const res = NextResponse.next({ request: req });
 
-  const sb = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      // Eksplisit (T-113): SameSite=Lax menahan cookie sesi pada POST lintas
-      // situs; Secure di produksi. Sama dengan bawaan @supabase/ssr + Secure.
-      cookieOptions: { sameSite: 'lax', secure: !bukanProduksi, path: '/' },
-      cookies: {
-        getAll: () => req.cookies.getAll(),
-        setAll: (daftar) => {
-          for (const { name, value } of daftar) req.cookies.set(name, value);
-          res = NextResponse.next({ request: req });
-          for (const { name, value, options } of daftar) res.cookies.set(name, value, options);
-        },
-      },
-    },
-  );
-
-  // getUser(), bukan getSession(). getSession() hanya membaca isi cookie
-  // tanpa memverifikasinya ke server Supabase — cookie kedaluwarsa atau
-  // dipalsukan akan lolos. Panggilan ini sekaligus yang memperpanjang sesi.
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
+  // ADR-078: token di cookie diverifikasi ke tabel sesi_login lewat driver HTTP Neon — bukan sekadar
+  // dibaca. Cookie kedaluwarsa, dipalsukan, atau sesi yang sudah keluar tidak lolos.
+  const user = await sesiSah(req, res, !bukanProduksi);
 
   if (batasUmum) {
     const h = await batasUmum;

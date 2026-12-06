@@ -26,6 +26,7 @@ import sharp from 'sharp';
 
 import { AKUN, PASSWORD_UJI, type AkunUji } from './fixtures/akun';
 import { kunciTtdKetua, type KunciTtd } from './fixtures/kunci-ttd';
+import { hapusBerkasPrivat } from './fixtures/hapus-berkas';
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
@@ -115,15 +116,7 @@ test.afterAll(async () => {
       : [];
     if (surat.length) {
       await sql`DELETE FROM surat WHERE id = ANY(${surat.map((s) => s.id)}::uuid[])`.catch(() => {});
-      const url = env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
-      const rahasia = env.SUPABASE_SECRET_KEY;
-      if (url && rahasia) {
-        await fetch(`${url}/storage/v1/object/${env.STORAGE_BUCKET_PRIVATE ?? 'private'}`, {
-          method: 'DELETE',
-          headers: { authorization: `Bearer ${rahasia}`, apikey: rahasia, 'content-type': 'application/json' },
-          body: JSON.stringify({ prefixes: surat.map((s) => `dokumen/surat/${s.id}.docx`) }),
-        }).catch(() => undefined);
-      }
+      await hapusBerkasPrivat(env, surat.map((s) => `dokumen/surat/${s.id}.docx`));
     }
     if (pengurus.length) await sql`DELETE FROM pengurus WHERE id = ANY(${pengurus.map((p) => p.id)}::uuid[])`.catch(() => {});
     await sql.end();

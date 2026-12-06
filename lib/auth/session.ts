@@ -17,7 +17,8 @@
  *      waktu antara "email tidak ada" dan "password salah", lalu menyusun
  *      daftar email yang terdaftar tanpa pernah berhasil masuk.
  *
- *   2. KREDENSIAL, lewat Supabase Auth.
+ *   2. KREDENSIAL, dari tabel `kredensial` (ADR-078: scrypt; hash bcrypt lama
+ *      salinan Supabase Auth tetap berlaku dan diganti scrypt saat berhasil).
  *
  *   3. is_active, setelah password benar.
  *      Diperiksa belakangan supaya pesan "akun dinonaktifkan" hanya sampai
@@ -41,8 +42,6 @@
  * Sumber: PRD F-1.1 · USER_FLOW §2.3 · SYSTEM_DESIGN §18.3 · INV-02
  */
 
-import { createServerClient } from '@supabase/ssr';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 
 import { db } from '@/lib/db/client';
@@ -53,6 +52,15 @@ import {
   normalkanEmail,
   periksaBatas,
 } from './rate-limit';
+import { hashSandi, verifikasiPalsu, verifikasiSandi } from './sandi';
+import {
+  buatTokenSesi,
+  hashTokenSesi,
+  NAMA_COOKIE_SESI,
+  opsiCookieSesi,
+  tokenSesiWajar,
+  UMUR_SESI_DETIK,
+} from './sesi-token';
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/auth/session.ts adalah modul server-only.');
@@ -111,75 +119,49 @@ export interface Sesi {
 }
 
 // ---------------------------------------------------------------------------
-// KLIEN
+// SESI (ADR-078: tabel sesi_login + cookie httpOnly, menggantikan Supabase Auth)
 // ---------------------------------------------------------------------------
 
-/**
- * Klien Supabase yang membaca dan menulis cookie sesi.
- *
- * Memakai PUBLISHABLE key, bukan secret. Yang menegakkan otorisasi adalah RLS
- * di database berdasarkan JWT yang dibawa cookie ini; memakai secret key di
- * sini justru membuat setiap kueri berjalan sebagai service dan menembus
- * seluruh 188 policy.
- */
-export async function klienAuth(): Promise<SupabaseClient> {
-  const jar = await cookies();
-
-  return createServerClient(
-    wajib('NEXT_PUBLIC_SUPABASE_URL'),
-    wajib('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
-    {
-      // SameSite=Lax + Secure di produksi (T-113) — sama dengan middleware.ts.
-      cookieOptions: { sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/' },
-      cookies: {
-        getAll: () => jar.getAll(),
-        setAll: (daftar) => {
-          try {
-            for (const { name, value, options } of daftar) jar.set(name, value, options);
-          } catch {
-            // Server Component tidak boleh menulis cookie. Middleware yang
-            // memperpanjang sesi, jadi kegagalan di sini aman diabaikan.
-          }
-        },
-      },
-    },
-  );
-}
-
-function wajib(nama: string): string {
-  const v = process.env[nama];
-  if (!v) throw new Error(`Environment variable ${nama} belum diisi. Jalankan: npm run check:env`);
-  return v;
-}
-
-// ---------------------------------------------------------------------------
-// SESI
-// ---------------------------------------------------------------------------
+const produksi = () => process.env.NODE_ENV === 'production';
 
 /**
  * Sesi yang sedang berjalan, atau `null`.
  *
- * Memakai `getUser()`, bukan `getSession()`. `getSession()` hanya membaca isi
- * cookie tanpa memverifikasinya ke server Supabase — cukup untuk menampilkan
- * nama di pojok layar, tidak cukup untuk keputusan otorisasi.
+ * Token di cookie diverifikasi ke database setiap kali (hash cocok, belum kedaluwarsa) — bukan sekadar
+ * dibaca isinya. Cookie yang dipalsukan atau sesi yang sudah keluar langsung ditolak.
  */
 export async function sesiSaatIni(): Promise<Sesi | null> {
-  const sb = await klienAuth();
-  const { data, error } = await sb.auth.getUser();
-  if (error || !data.user) return null;
-
-  const baris = await db.$queryRaw<{ nama_lengkap: string; is_active: boolean }[]>`
-    SELECT nama_lengkap, is_active FROM app_user WHERE id = ${data.user.id}::uuid
+  const token = (await cookies()).get(NAMA_COOKIE_SESI)?.value;
+  if (!tokenSesiWajar(token)) return null;
+  const baris = await db.$queryRaw<{ user_id: string; email: string; nama_lengkap: string; is_active: boolean }[]>`
+    SELECT u.id::text AS user_id, u.email, u.nama_lengkap, u.is_active
+    FROM sesi_login s JOIN app_user u ON u.id = s.user_id
+    WHERE s.token_hash = ${await hashTokenSesi(token)} AND s.kedaluwarsa_at > now()
   `;
   const u = baris[0];
   if (!u) return null;
+  return { userId: u.user_id, email: u.email, namaLengkap: u.nama_lengkap, isActive: u.is_active };
+}
 
-  return {
-    userId: data.user.id,
-    email: data.user.email ?? '',
-    namaLengkap: u.nama_lengkap,
-    isActive: u.is_active,
-  };
+/** Membuat sesi baru dan memasang cookie-nya (hanya di Route Handler / Server Action). */
+async function mulaiSesi(userId: string, ip: string | null, userAgent: string | null): Promise<void> {
+  const token = buatTokenSesi();
+  await db.$executeRaw`
+    INSERT INTO sesi_login (token_hash, user_id, kedaluwarsa_at, ip_address, user_agent)
+    VALUES (${await hashTokenSesi(token)}, ${userId}::uuid, now() + make_interval(secs => ${UMUR_SESI_DETIK}::int),
+            ${ip}::inet, ${userAgent ? userAgent.slice(0, 500) : null})
+  `;
+  (await cookies()).set(NAMA_COOKIE_SESI, token, opsiCookieSesi(produksi()));
+}
+
+/** Menyetel password (aktivasi undangan, skrip atur password). Semua sesi lama ikut berakhir. */
+export async function setelSandi(userId: string, sandi: string): Promise<void> {
+  const hash = await hashSandi(sandi);
+  await db.$executeRaw`
+    INSERT INTO kredensial (user_id, password_hash) VALUES (${userId}::uuid, ${hash})
+    ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, diubah_at = now()
+  `;
+  await db.$executeRaw`DELETE FROM sesi_login WHERE user_id = ${userId}::uuid`;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,16 +169,6 @@ export async function sesiSaatIni(): Promise<Sesi | null> {
 // ---------------------------------------------------------------------------
 
 const PESAN_KREDENSIAL = 'Email atau password salah';
-
-/**
- * Berapa lama pengguna diminta menunggu saat PENYEDIA yang membatasi.
- *
- * Supabase tidak memberi tahu sisa waktunya lewat klien JS, jadi angka ini
- * tebakan — dan sengaja dibuat pendek. Menebak terlalu panjang menyuruh orang
- * menunggu tanpa alasan; menebak pendek paling buruk membuatnya mencoba sekali
- * lagi dan menerima jawaban yang sama.
- */
-const DETIK_TUNDA_PENYEDIA = 60;
 
 export async function login(p: ParamLogin): Promise<HasilLogin> {
   const email = normalkanEmail(p.email);
@@ -222,58 +194,20 @@ export async function login(p: ParamLogin): Promise<HasilLogin> {
   }
 
   // --- 2. Kredensial -------------------------------------------------------
-  const sb = await klienAuth();
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-
-  if (error || !data.user) {
-    // ====================================================================
-    // RATE LIMIT PENYEDIA AUTH BUKAN KREDENSIAL SALAH
-    // ====================================================================
-    // Supabase membatasi jumlah permintaan ke endpoint sign-in-nya sendiri,
-    // terpisah dari pembatas di rate-limit.ts. Bila batas itu tercapai, ia
-    // menjawab 429 — bukan "password salah".
-    //
-    // Semula seluruh galat di sini dipetakan menjadi KREDENSIAL_SALAH, dan
-    // akibatnya berlapis:
-    //
-    //   1. Pengguna yang passwordnya BENAR diberi tahu passwordnya salah,
-    //      sehingga ia mencoba lagi — dan memperburuk keadaan.
-    //   2. Barisnya tercatat sebagai LOGIN_GAGAL, sehingga satu gangguan di
-    //      pihak penyedia ikut menghabiskan lima jatah percobaan miliknya.
-    //   3. Saat menelusuri kegagalan, jejaknya menunjuk ke kredensial —
-    //      tempat yang salah. Terjadi pada gate E2E T-045 dan sempat
-    //      menuduh halaman login lane ui.
-    //
-    // `aksi` sengaja BUKAN 'LOGIN_GAGAL': `periksaBatas` hanya menghitung
-    // baris ber-aksi itu, jadi memakai nama lain membuat gangguan penyedia
-    // tercatat lengkap di audit tanpa dihitung sebagai kesalahan pengguna.
-    //
-    // Membedakan pesan ini tidak melanggar PRD F-1.1: yang tidak boleh
-    // terbedakan adalah "password salah" dan "email tidak terdaftar", dan
-    // jawaban ini tidak menyinggung keduanya — ia soal volume permintaan,
-    // bukan soal identitas.
-    const status = (error as { status?: number } | null)?.status;
-    const kode = (error as { code?: string } | null)?.code;
-
-    if (status === 429 || kode === 'over_request_rate_limit') {
-      await catatAudit({
-        aksi: 'LOGIN_TERTUNDA',
-        email,
-        userId: null,
-        ip: p.ip,
-        userAgent: p.userAgent,
-        keterangan: 'rate limit penyedia auth',
-      });
-      return {
-        ok: false,
-        kode: 'TERLALU_BANYAK_PERCOBAAN',
-        pesan:
-          `Terlalu banyak percobaan masuk dari jaringan ini. ` +
-          `Coba lagi dalam ${kalimatTunggu(DETIK_TUNDA_PENYEDIA)}.`,
-        sisaDetik: DETIK_TUNDA_PENYEDIA,
-      };
-    }
-
+  // Email tidak terdaftar dan akun tanpa password (undangan belum diaktifkan) tetap menjalankan
+  // verifikasi palsu, supaya lama prosesnya sama dengan "password salah" (PRD F-1.1).
+  const akun = await db.$queryRaw<
+    { id: string; nama_lengkap: string; is_active: boolean; password_hash: string | null }[]
+  >`
+    SELECT u.id::text, u.nama_lengkap, u.is_active, k.password_hash
+    FROM app_user u LEFT JOIN kredensial k ON k.user_id = u.id
+    WHERE lower(u.email) = ${email}
+    LIMIT 1
+  `;
+  const u = akun[0];
+  const v = u?.password_hash ? await verifikasiSandi(password, u.password_hash) : null;
+  if (!u || !v?.cocok) {
+    if (!u?.password_hash) await verifikasiPalsu(password);
     await catatAudit({
       aksi: 'LOGIN_GAGAL',
       email,
@@ -284,34 +218,16 @@ export async function login(p: ParamLogin): Promise<HasilLogin> {
     });
     return { ok: false, kode: 'KREDENSIAL_SALAH', pesan: PESAN_KREDENSIAL };
   }
-
-  const userId = data.user.id;
-
-  // --- 3. Akun aktif -------------------------------------------------------
-  const profil = await db.$queryRaw<{ nama_lengkap: string; is_active: boolean }[]>`
-    SELECT nama_lengkap, is_active FROM app_user WHERE id = ${userId}::uuid
-  `;
-  const u = profil[0];
-
-  // Punya akun auth tetapi tidak punya baris app_user berarti undangannya
-  // belum tuntas. Dari sisi pengguna itu tidak berbeda dari kredensial salah,
-  // dan menyebutkannya hanya membocorkan keadaan internal.
-  if (!u) {
-    await sb.auth.signOut();
-    await catatAudit({
-      aksi: 'LOGIN_GAGAL',
-      email,
-      userId: null,
-      ip: p.ip,
-      userAgent: p.userAgent,
-      keterangan: 'akun auth tanpa baris app_user',
-    });
-    return { ok: false, kode: 'KREDENSIAL_SALAH', pesan: PESAN_KREDENSIAL };
+  const userId = u.id;
+  // Hash lama (bcrypt salinan Supabase Auth) diganti scrypt sekarang, saat password asli tersedia.
+  if (v.perluDiperbarui) {
+    await db.$executeRaw`
+      UPDATE kredensial SET password_hash = ${await hashSandi(password)}, diubah_at = now() WHERE user_id = ${userId}::uuid
+    `.catch(() => undefined);
   }
 
+  // --- 3. Akun aktif -------------------------------------------------------
   if (!u.is_active) {
-    // Sesi dibatalkan supaya cookie yang sah tidak tertinggal di peramban.
-    await sb.auth.signOut();
     await catatAudit({
       aksi: 'LOGIN_GAGAL',
       email,
@@ -332,7 +248,6 @@ export async function login(p: ParamLogin): Promise<HasilLogin> {
     SELECT id FROM periode WHERE status = 'AKTIF' LIMIT 1
   `;
   if (!periode[0]) {
-    await sb.auth.signOut();
     await catatAudit({
       aksi: 'LOGIN_GAGAL',
       email,
@@ -349,6 +264,8 @@ export async function login(p: ParamLogin): Promise<HasilLogin> {
   }
 
   // --- 5. Sukses -----------------------------------------------------------
+  // Sesi baru dibuat SETELAH semua pemeriksaan lolos: kegagalan di atas tidak pernah meninggalkan cookie.
+  await mulaiSesi(userId, p.ip, p.userAgent);
   await catatAudit({
     aksi: 'LOGIN',
     email,
@@ -367,8 +284,12 @@ export async function login(p: ParamLogin): Promise<HasilLogin> {
 }
 
 export async function logout(): Promise<void> {
-  const sb = await klienAuth();
-  await sb.auth.signOut();
+  const jar = await cookies();
+  const token = jar.get(NAMA_COOKIE_SESI)?.value;
+  if (tokenSesiWajar(token)) {
+    await db.$executeRaw`DELETE FROM sesi_login WHERE token_hash = ${await hashTokenSesi(token)}`;
+  }
+  jar.set(NAMA_COOKIE_SESI, '', { ...opsiCookieSesi(produksi()), maxAge: 0 });
 }
 
 // ---------------------------------------------------------------------------

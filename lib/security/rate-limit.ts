@@ -1,9 +1,9 @@
 /**
  * rate-limit — satu tabel batas (SYSTEM_DESIGN §18.3) + penghitung bersama.
  *
- * AMAN DI EDGE: tidak mengimpor lib/db. Penghitung `rate_limit_cek` (migrasi
- * 050) dipanggil lewat PostgREST dengan kunci service role, sehingga
- * middleware (edge) dan route handler (node) memakai SATU implementasi.
+ * AMAN DI EDGE: tidak mengimpor Prisma/postgres.js. Penghitung `rate_limit_cek`
+ * (migrasi 050) dipanggil lewat driver HTTP Neon (`lib/db/edge.ts`, ADR-078),
+ * sehingga middleware (edge) dan route handler (node) memakai SATU implementasi.
  *
  *   Endpoint                Batas               Ditegakkan di
  *   /api/auth/login         5 / 15 mnt email+IP lib/auth/rate-limit.ts (audit_log, T-045)
@@ -20,6 +20,8 @@
  *
  * Sumber: docs/ai/tasks/P9-rilis.md T-113 kontrak 2 · SYSTEM_DESIGN §18.3
  */
+
+import { sqlEdge } from '@/lib/db/edge';
 
 export const BATAS = {
   login: { batas: 5, jendelaDetik: 15 * 60 },
@@ -53,29 +55,17 @@ export async function cekBatas(
   batas: number,
   jendelaDetik: number,
 ): Promise<HasilBatas> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const rahasia = process.env.SUPABASE_SECRET_KEY;
   const buka: HasilBatas = { ok: true, jumlah: 0, batas, sisaDetik: 0, dibuka: true };
-  if (!url || !rahasia) return buka;
+  // ADR-078: penghitung dipanggil lewat driver HTTP Neon (aman di edge), bukan PostgREST Supabase.
+  const sql = sqlEdge();
+  if (!sql) return buka;
   try {
-    const r = await fetch(`${url.replace(/\/+$/, '')}/rest/v1/rpc/rate_limit_cek`, {
-      method: 'POST',
-      headers: { apikey: rahasia, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        p_kunci: kunci.slice(0, 200),
-        p_batas: batas,
-        p_jendela_detik: jendelaDetik,
-      }),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const d = (await r.json()) as {
-      ok: boolean;
-      jumlah: number;
-      batas: number;
-      sisa_detik: number;
-    };
+    const baris = (await Promise.race([
+      sql`SELECT rate_limit_cek(${kunci.slice(0, 200)}, ${batas}::int, ${jendelaDetik}::int) AS r`,
+      new Promise((_, gagal) => setTimeout(() => gagal(new Error('waktu habis')), 3000)),
+    ])) as { r: { ok: boolean; jumlah: number; batas: number; sisa_detik: number } }[];
+    const d = baris[0]?.r;
+    if (!d) throw new Error('jawaban kosong');
     return { ok: d.ok, jumlah: d.jumlah, batas: d.batas, sisaDetik: d.sisa_detik };
   } catch (e) {
     console.warn(

@@ -38,26 +38,27 @@ export function buatAdapter(driver = process.env.STORAGE_DRIVER): StorageAdapter
       return new GoogleDriveAdapter();
     case 'local':
       return new LocalDiskAdapter();
-    case 's3':
-      return new S3Adapter();
     case undefined:
     case '':
+    case 's3':
+      // Bawaan sejak ADR-078: Neon Object Storage (S3-compatible).
+      return new S3Adapter();
     case 'supabase':
       return new SupabaseStorageAdapter();
     default:
-      // Salah ketik pada nama driver jangan diam-diam jatuh ke Supabase.
-      // Deployment yang dikira memakai S3 tetapi sebenarnya menulis ke
-      // Supabase adalah kegagalan yang baru ketahuan saat mencari berkas
-      // yang tidak ada di tempat yang dikira.
+      // Salah ketik pada nama driver jangan diam-diam jatuh ke bawaan.
+      // Deployment yang dikira memakai driver lain tetapi sebenarnya menulis
+      // ke tempat bawaan adalah kegagalan yang baru ketahuan saat mencari
+      // berkas yang tidak ada di tempat yang dikira.
       throw new Error(
         `STORAGE_DRIVER="${driver}" tidak dikenal. ` +
-          `Pilihannya: supabase (bawaan), gdrive, local, s3.`,
+          `Pilihannya: s3 (bawaan), supabase, gdrive, local.`,
       );
   }
 }
 
-// Malas, bukan langsung. Adapter Supabase menuntut NEXT_PUBLIC_SUPABASE_URL
-// dan SUPABASE_SECRET_KEY sudah ada saat dibuat; membuatnya di module scope
+// Malas, bukan langsung. Adapter menuntut kredensialnya (AWS_* untuk S3)
+// sudah ada saat dibuat; membuatnya di module scope
 // akan menggagalkan `next build` di berkas mana pun yang sekadar mengimpor
 // tipe dari sini.
 let instans: StorageAdapter | null = null;

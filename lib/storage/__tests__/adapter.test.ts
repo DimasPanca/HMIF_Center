@@ -6,11 +6,11 @@
  *   MURNI       penamaan key, pemilihan bucket, pemilihan driver, batas umur
  *               signed URL. Tidak menyentuh jaringan, selalu berjalan.
  *
- *   NYATA       benar-benar mengunggah ke bucket dev lalu membuktikan berkas
- *               privat TIDAK dapat diambil tanpa signed URL. Ini tidak bisa
- *               dipalsukan dengan mock: yang diuji justru perilaku Supabase
- *               Storage, bukan perilaku kode kita. Dilewati bila kredensial
- *               tidak ada.
+ *   NYATA       benar-benar mengunggah ke bucket Neon Object Storage (S3,
+ *               ADR-078) lalu membuktikan berkas privat TIDAK dapat diambil
+ *               tanpa signed URL. Ini tidak bisa dipalsukan dengan mock: yang
+ *               diuji justru perilaku penyimpanannya, bukan perilaku kode kita.
+ *               Dilewati bila kredensial AWS_* tidak ada.
  *
  * Sumber: docs/ai/tasks/P1-fondasi.md T-044 · SYSTEM_DESIGN §12, §18.1 · INV-19
  */
@@ -45,7 +45,7 @@ const {
 const { pastikanBucketCocok } = await import('../keys');
 
 const adaKredensial = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY,
+  process.env.AWS_ENDPOINT_URL_S3 && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
 );
 
 // ===========================================================================
@@ -126,10 +126,16 @@ describe('pastikanBucketCocok — permintaan pemanggil tidak boleh menang', () =
 });
 
 describe('pemilihan driver', () => {
-  it('memakai Supabase saat STORAGE_DRIVER kosong atau supabase', () => {
+  it('memakai S3 (Neon Object Storage, ADR-078) saat STORAGE_DRIVER kosong; supabase tetap bisa dipilih', () => {
     expect(buatAdapter('supabase').constructor.name).toBe('SupabaseStorageAdapter');
-    expect(buatAdapter(undefined).constructor.name).toBe('SupabaseStorageAdapter');
-    expect(buatAdapter('').constructor.name).toBe('SupabaseStorageAdapter');
+    const lama = process.env.STORAGE_DRIVER;
+    delete process.env.STORAGE_DRIVER;
+    try {
+      expect(buatAdapter(undefined).constructor.name).toBe('S3Adapter');
+    } finally {
+      if (lama !== undefined) process.env.STORAGE_DRIVER = lama;
+    }
+    expect(buatAdapter('').constructor.name).toBe('S3Adapter');
   });
 
   it('mengembalikan adapter yang diminta, bukan yang bawaan', () => {
@@ -199,13 +205,13 @@ describe('pemilihan driver', () => {
 
 describe.skipIf(!adaKredensial)('batas umur signed URL', () => {
   it('menolak umur melewati batas SYSTEM_DESIGN 18.1', async () => {
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     await expect(a.getSignedUrl(keys.notaMaster('x'), 86_400)).rejects.toThrow(/melebihi batas/i);
     await expect(a.getSignedUrl(keys.notaMaster('x'), MAKS_DETIK_SIGNED_URL + 1)).rejects.toThrow();
   });
 
   it('menolak umur nol atau negatif', async () => {
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     await expect(a.getSignedUrl(keys.notaMaster('x'), 0)).rejects.toThrow(/positif/i);
     await expect(a.getSignedUrl(keys.notaMaster('x'), -1)).rejects.toThrow(/positif/i);
   });
@@ -222,7 +228,7 @@ const ISI = Buffer.from(`berkas uji T-044 ${UJI}`, 'utf8');
 
 afterAll(async () => {
   if (!adaKredensial) return;
-  const a = buatAdapter('supabase');
+  const a = buatAdapter('s3');
   for (const k of [KUNCI_PRIVAT, KUNCI_PUBLIK]) {
     try {
       await a.delete(k);
@@ -235,7 +241,7 @@ afterAll(async () => {
 
 describe.skipIf(!adaKredensial)('bucket privat sungguhan', () => {
   it('menyimpan, memeriksa keberadaan, dan mengambil kembali isi yang sama', async () => {
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
 
     expect(await a.exists(KUNCI_PRIVAT)).toBe(false);
     await a.put(KUNCI_PRIVAT, ISI, 'application/octet-stream');
@@ -247,10 +253,10 @@ describe.skipIf(!adaKredensial)('bucket privat sungguhan', () => {
 
   it('TIDAK dapat diambil lewat URL publik langsung', async () => {
     // Inti "Selesai bila" T-044. URL disusun tangan persis seperti yang akan
-    // dicoba seseorang yang menebak polanya. Supabase harus menolaknya.
-    const dasar = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(/\/+$/, '');
-    const bucket = process.env.STORAGE_BUCKET_PRIVATE ?? 'private';
-    const url = `${dasar}/storage/v1/object/public/${bucket}/${KUNCI_PRIVAT}`;
+    // dicoba seseorang yang menebak polanya. Penyimpanan harus menolaknya.
+    const dasar = process.env.AWS_ENDPOINT_URL_S3!.replace(/\/+$/, '');
+    const bucket = process.env.STORAGE_BUCKET_PRIVATE ?? 'hmif-private';
+    const url = `${dasar}/${bucket}/${KUNCI_PRIVAT}`;
 
     const r = await fetch(url);
     expect(r.ok).toBe(false);
@@ -260,23 +266,23 @@ describe.skipIf(!adaKredensial)('bucket privat sungguhan', () => {
   it('menolak memberi URL publik untuk key privat', async () => {
     // Mengembalikan URL yang berbentuk benar tetapi selalu ditolak hanya
     // memindahkan kegagalan ke gambar yang tidak muncul, tanpa pesan apa pun.
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     expect(() => a.getPublicUrl(KUNCI_PRIVAT)).toThrow(SalahBucketError);
     expect(() => a.getPublicUrl(KUNCI_PRIVAT)).toThrow(/getSignedUrl/);
   });
 
   it('DAPAT diambil lewat signed URL, dengan isi yang utuh', async () => {
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     const url = await a.getSignedUrl(KUNCI_PRIVAT, DETIK_SIGNED_URL);
 
-    expect(url).toContain('token=');
+    expect(url).toContain('X-Amz-Signature=');
     const r = await fetch(url);
     expect(r.ok).toBe(true);
     expect(Buffer.from(await r.arrayBuffer()).toString('utf8')).toBe(ISI.toString('utf8'));
   });
 
   it('muncul di list() dengan ukuran yang benar', async () => {
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     const isi = await a.list(keys.prefixNotaMaster);
     const ketemu = isi.find((o) => o.key === KUNCI_PRIVAT);
 
@@ -285,29 +291,28 @@ describe.skipIf(!adaKredensial)('bucket privat sungguhan', () => {
   });
 
   it('benar-benar hilang setelah delete', async () => {
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     await a.delete(KUNCI_PRIVAT);
     expect(await a.exists(KUNCI_PRIVAT)).toBe(false);
   });
 });
 
 describe.skipIf(!adaKredensial)('bucket publik sungguhan', () => {
-  it('dapat diambil lewat URL publik tanpa tanda tangan apa pun', async () => {
-    const a = buatAdapter('supabase');
+  it('URL publiknya rute aplikasi tanpa tanda tangan, dan isinya tersimpan utuh', async () => {
+    // Bucket publik Neon dilayani lewat /api/berkas-publik (ADR-078), bukan langsung dari S3.
+    const a = buatAdapter('s3');
     await a.put(KUNCI_PUBLIK, ISI, 'image/webp');
 
     const url = a.getPublicUrl(KUNCI_PUBLIK);
-    expect(url).not.toContain('token=');
-
-    const r = await fetch(url);
-    expect(r.ok).toBe(true);
-    expect(Buffer.from(await r.arrayBuffer()).toString('utf8')).toBe(ISI.toString('utf8'));
+    expect(url).toContain(`/api/berkas-publik/${KUNCI_PUBLIK}`);
+    expect(url).not.toContain('X-Amz-Signature');
+    expect((await a.get(KUNCI_PUBLIK)).toString('utf8')).toBe(ISI.toString('utf8'));
   });
 
   it('menolak menyimpan master nota ke bucket publik', async () => {
     // Percobaan yang akan membocorkan seluruh arsip nota, ditolak sebelum
     // satu byte pun terkirim.
-    const a = buatAdapter('supabase');
+    const a = buatAdapter('s3');
     await expect(
       a.put(keys.notaMaster(UJI), ISI, 'image/webp', { public: true }),
     ).rejects.toThrow(SalahBucketError);

@@ -12,7 +12,7 @@
  * harus bisa jalan sebelum `npm install` pertama (T-003 mendahului T-009).
  * Zod dipakai untuk validasi domain aplikasi, bukan untuk bootstrap ini.
  *
- * Sumber daftar variable: .env.example · SYSTEM_DESIGN §20.1 · ADR-010 · ADR-014
+ * Sumber daftar variable: .env.example · SYSTEM_DESIGN §20.1 · ADR-010 · ADR-014 · ADR-078
  */
 
 import fs from 'node:fs';
@@ -31,21 +31,31 @@ type Aturan = {
 
 const ATURAN: Aturan[] = [
   // Database
+  // Database — Neon (ADR-078)
   { nama: 'DATABASE_URL', wajib: true, jenis: 'postgres', rahasia: true,
-    catatan: 'connection pooler, port 6543' },
+    catatan: 'Neon pooled (host ...-pooler...), tambahkan pgbouncer=true' },
   { nama: 'DIRECT_URL', wajib: true, jenis: 'postgres', rahasia: true,
-    catatan: 'koneksi langsung/session untuk migrasi, port 5432' },
+    catatan: 'Neon direct (host tanpa -pooler) untuk migrasi' },
 
-  // Supabase
-  { nama: 'NEXT_PUBLIC_SUPABASE_URL', wajib: true, jenis: 'url' },
-  { nama: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', wajib: true },
-  { nama: 'SUPABASE_SECRET_KEY', wajib: true, rahasia: true,
-    catatan: 'server-only, jangan diimpor di client component' },
+  // Storage — bawaan s3 = Neon Object Storage (ADR-078)
+  { nama: 'STORAGE_DRIVER', wajib: false, pilihan: ['s3', 'supabase', 'gdrive', 'local'],
+    catatan: 'kosong = s3' },
+  { nama: 'AWS_ENDPOINT_URL_S3', wajib: false, jenis: 'url',
+    wajibBila: (e) => !e.STORAGE_DRIVER || e.STORAGE_DRIVER === 's3' },
+  { nama: 'AWS_REGION', wajib: false,
+    wajibBila: (e) => !e.STORAGE_DRIVER || e.STORAGE_DRIVER === 's3' },
+  { nama: 'AWS_ACCESS_KEY_ID', wajib: false, rahasia: true,
+    wajibBila: (e) => !e.STORAGE_DRIVER || e.STORAGE_DRIVER === 's3' },
+  { nama: 'AWS_SECRET_ACCESS_KEY', wajib: false, rahasia: true,
+    wajibBila: (e) => !e.STORAGE_DRIVER || e.STORAGE_DRIVER === 's3' },
+  { nama: 'STORAGE_BUCKET_PRIVATE', wajib: false, catatan: 'kosong = hmif-private' },
+  { nama: 'STORAGE_BUCKET_PUBLIC', wajib: false, catatan: 'kosong = hmif-public' },
 
-  // Storage
-  { nama: 'STORAGE_DRIVER', wajib: true, pilihan: ['supabase', 'gdrive', 'local', 's3'] },
-  { nama: 'STORAGE_BUCKET_PRIVATE', wajib: true },
-  { nama: 'STORAGE_BUCKET_PUBLIC', wajib: true },
+  // Supabase — hanya bila STORAGE_DRIVER=supabase (sebelum ADR-078)
+  { nama: 'NEXT_PUBLIC_SUPABASE_URL', wajib: false, jenis: 'url',
+    wajibBila: (e) => e.STORAGE_DRIVER === 'supabase' },
+  { nama: 'SUPABASE_SECRET_KEY', wajib: false, rahasia: true,
+    wajibBila: (e) => e.STORAGE_DRIVER === 'supabase' },
 
   // Google Drive — hanya wajib bila diaktifkan
   { nama: 'GDRIVE_ENABLED', wajib: true, jenis: 'boolean' },
@@ -162,8 +172,11 @@ function jalankan(): number {
   if (env.DATABASE_URL && env.DIRECT_URL && env.DATABASE_URL === env.DIRECT_URL) {
     lintas.push(
       'DATABASE_URL dan DIRECT_URL bernilai sama. Migrasi tidak boleh lewat transaction pooler — ' +
-        'DIRECT_URL harus memakai koneksi langsung/session (port 5432).'
+        'DIRECT_URL harus memakai koneksi langsung (host Neon tanpa -pooler).'
     );
+  }
+  if (env.DATABASE_URL?.includes('-pooler.') && !env.DATABASE_URL.includes('pgbouncer=true')) {
+    lintas.push('DATABASE_URL memakai pooler Neon tanpa pgbouncer=true — Prisma bisa gagal dengan prepared statement.');
   }
   if (env.PDF_ENABLED === 'false' && env.GOTENBERG_URL) {
     lintas.push('GOTENBERG_URL terisi tetapi PDF_ENABLED=false, jadi PDF tetap dinonaktifkan (ADR-010).');

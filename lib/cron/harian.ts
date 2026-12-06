@@ -61,6 +61,8 @@ export async function jalankanCronHarian(tx: TxKlien): Promise<RingkasanCron> {
 
   // T-113: jendela rate limit yang sudah lewat (migrasi 050) — bukan bagian ringkasan.
   await tx.$executeRaw`SELECT rate_limit_bersihkan()`;
+  // ADR-078: sesi login yang sudah kedaluwarsa (migrasi 065).
+  await tx.$executeRaw`SELECT sesi_login_bersihkan()`;
 
   return ringkasan;
 }

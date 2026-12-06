@@ -6,7 +6,7 @@
  * Hanya untuk DB Testing: ditolak bila targetnya produksi (`tolakBilaProduksi`) atau NODE_ENV=production.
  * Kata sandi semua akun = PASSWORD_UJI (e2e/fixtures/akun.ts). Peran diberikan di periode AKTIF; jalankan
  * `seed:e2e-auth` lebih dulu bila DB baru di-reset. Idempotent: akun yang sudah ada disetel ulang
- * kata sandinya dan perannya.
+ * kata sandinya dan perannya. Sejak ADR-078 cukup koneksi database (app_user + kredensial).
  */
 
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import postgres from 'postgres';
 
-import { PASSWORD_UJI } from '../e2e/fixtures/akun';
+import { idAkunUji, setelSandiUji } from './akun-uji';
 import { tolakBilaProduksi } from './jaga-produksi';
 
 const AKAR = path.resolve(import.meta.dirname, '..');
@@ -50,34 +50,16 @@ async function main(): Promise<void> {
   }
   tolakBilaProduksi('seed:akun-departemen', env);
 
-  const url = env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = env.SUPABASE_SECRET_KEY;
   const koneksi = env.DIRECT_URL ?? env.DATABASE_URL;
-  if (!url || !secret || !koneksi) {
-    process.stderr.write(
-      NL + '  Butuh NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY, dan DIRECT_URL.' + NL + NL,
-    );
+  if (!koneksi) {
+    process.stderr.write(NL + '  Butuh DIRECT_URL (atau DATABASE_URL) database uji.' + NL + NL);
     process.exit(1);
   }
 
-  const kepala = {
-    apikey: secret,
-    Authorization: `Bearer ${secret}`,
-    'Content-Type': 'application/json',
-  };
   const sql = postgres(koneksi, { ssl: 'require', max: 1, prepare: false, onnotice: () => {} });
   try {
     const [periode] = await sql<{ id: string }[]>`SELECT id FROM periode WHERE status = 'AKTIF'`;
     if (!periode) throw new Error('Tidak ada periode AKTIF. Jalankan seed:e2e-auth lebih dulu.');
-
-    const r = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, { headers: kepala });
-    if (!r.ok) throw new Error(`Gagal membaca pengguna auth: ${r.status}`);
-    const ada = new Map(
-      ((await r.json()) as { users?: { id: string; email: string }[] }).users?.map((u) => [
-        u.email.toLowerCase(),
-        u.id,
-      ]) ?? [],
-    );
 
     for (const d of AKUN_DEPARTEMEN) {
       const [dept] = await sql<{ id: string }[]>`SELECT id FROM departemen WHERE kode = ${d.kode}`;
@@ -85,28 +67,12 @@ async function main(): Promise<void> {
       for (const [i, role] of (['KADEPT', 'ANGGOTA'] as const).entries()) {
         const email = `e2e-${d.slug}-${role === 'KADEPT' ? 'kadept' : 'anggota'}@uji.test`;
         const namaLengkap = `${role === 'KADEPT' ? 'Kadept' : 'Anggota'} ${d.nama} Uji`;
-        let id = ada.get(email);
-        if (id) {
-          const u = await fetch(`${url}/auth/v1/admin/users/${id}`, {
-            method: 'PUT',
-            headers: kepala,
-            body: JSON.stringify({ password: PASSWORD_UJI, email_confirm: true }),
-          });
-          if (!u.ok) throw new Error(`Gagal memperbarui ${email}: ${u.status}`);
-        } else {
-          const u = await fetch(`${url}/auth/v1/admin/users`, {
-            method: 'POST',
-            headers: kepala,
-            body: JSON.stringify({ email, password: PASSWORD_UJI, email_confirm: true }),
-          });
-          const j = (await u.json()) as { id?: string };
-          if (!u.ok || !j.id) throw new Error(`Gagal membuat ${email}: ${u.status}`);
-          id = j.id;
-        }
+        const { id } = await idAkunUji(sql, email);
         await sql`
           INSERT INTO app_user (id, nama_lengkap, nim, email, is_active)
           VALUES (${id}, ${namaLengkap}, ${d.nim[i]!}, ${email}, true)
           ON CONFLICT (id) DO UPDATE SET is_active = true, nama_lengkap = EXCLUDED.nama_lengkap`;
+        await setelSandiUji(sql, id);
         await sql`DELETE FROM user_role WHERE user_id = ${id} AND periode_id = ${periode.id}`;
         await sql`INSERT INTO user_role (user_id, periode_id, role, departemen_id) VALUES (${id}, ${periode.id}, ${role}, ${dept.id})`;
         process.stdout.write(`    [siap]   ${email.padEnd(30)} ${role}` + NL);

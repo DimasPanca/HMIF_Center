@@ -1,12 +1,13 @@
 /**
  * Akun & data pengurus demo.
  *
- * Membuat 30 akun Supabase Auth berkata sandi PASSWORD_DEMO, baris `app_user`,
+ * Membuat 30 akun (baris `app_user` + `kredensial`, ADR-078) berkata sandi PASSWORD_DEMO,
  * `user_role` pada periode aktif, dan `pengurus` (Data Pengurus) untuk mereka
  * plus pengurus tanpa akun. Idempoten: akun yang sudah ada disetel ulang
  * passwordnya dan dipakai apa adanya.
  */
 
+import { idAkunUji, setelSandiUji } from '../akun-uji';
 import { DOMAIN_DEMO, PASSWORD_DEMO, ok, type Sql } from './konfig';
 import { NAMA_DEPARTEMEN, PENGURUS_TANPA_AKUN, ROSTER, emailDemo, type OrangDemo } from './roster';
 
@@ -29,46 +30,17 @@ export async function bacaLatar(sql: Sql): Promise<Latar> {
   return { periodeId: p.id, dept: new Map(dept.map((d) => [d.kode, d.id])) };
 }
 
-export async function buatAkun(sql: Sql, env: Record<string, string>, latar: Latar): Promise<Map<string, InfoAkun>> {
-  const url = env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = env.SUPABASE_SECRET_KEY;
-  if (!url || !secret) throw new Error('Butuh NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SECRET_KEY di .env.local.');
-  const kepala = { apikey: secret, Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' };
-
-  const sudah = new Map<string, string>();
-  for (let halaman = 1; halaman < 20; halaman++) {
-    const r = await fetch(`${url}/auth/v1/admin/users?per_page=200&page=${halaman}`, { headers: kepala });
-    if (!r.ok) throw new Error(`Gagal membaca daftar pengguna Auth: ${r.status} ${await r.text()}`);
-    const j = (await r.json()) as { users?: Array<{ id: string; email: string }> };
-    for (const u of j.users ?? []) sudah.set(u.email.toLowerCase(), u.id);
-    if ((j.users ?? []).length < 200) break;
-  }
-
+export async function buatAkun(sql: Sql, latar: Latar): Promise<Map<string, InfoAkun>> {
   const hasil = new Map<string, InfoAkun>();
   for (const o of ROSTER) {
     const email = emailDemo(o.kunci, DOMAIN_DEMO);
-    let id = sudah.get(email.toLowerCase());
-    if (id) {
-      const r = await fetch(`${url}/auth/v1/admin/users/${id}`, {
-        method: 'PUT',
-        headers: kepala,
-        body: JSON.stringify({ password: PASSWORD_DEMO, email_confirm: true }),
-      });
-      if (!r.ok) throw new Error(`Gagal memperbarui ${email}: ${r.status} ${await r.text()}`);
-    } else {
-      const r = await fetch(`${url}/auth/v1/admin/users`, {
-        method: 'POST',
-        headers: kepala,
-        body: JSON.stringify({ email, password: PASSWORD_DEMO, email_confirm: true }),
-      });
-      if (!r.ok) throw new Error(`Gagal membuat ${email}: ${r.status} ${await r.text()}`);
-      id = ((await r.json()) as { id: string }).id;
-    }
+    const { id } = await idAkunUji(sql, email);
 
     await sql`
       INSERT INTO app_user (id, nama_lengkap, nim, email, angkatan, is_active)
       VALUES (${id}::uuid, ${o.nama}, ${o.nim}, ${email}, ${o.angkatan}, true)
       ON CONFLICT (id) DO UPDATE SET nama_lengkap = EXCLUDED.nama_lengkap, nim = EXCLUDED.nim, angkatan = EXCLUDED.angkatan, is_active = true`;
+    await setelSandiUji(sql, id, PASSWORD_DEMO);
 
     const deptId = o.dept ? latar.dept.get(o.dept)! : null;
     // `created_at` Ketua demo dibuat lebih tua daripada baris KETUA mana pun

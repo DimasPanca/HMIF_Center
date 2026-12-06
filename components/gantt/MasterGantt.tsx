@@ -1,6 +1,5 @@
 'use client';
 
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { Filter, Layers3, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -14,7 +13,6 @@ import { PanelFilterHp } from '@/components/ui/panel-filter-hp';
 import { useTampilanHp } from '@/components/ui/use-layar-hp';
 import { transformGanttRows, type MasterGanttRow } from '@/lib/gantt/transform';
 import type { GanttScale } from '@/lib/gantt/geometry';
-import { muatKlienRealtime } from '@/lib/realtime/klien-browser';
 import {
   useMasterGanttRealtime,
   type StatusKoneksiRealtime,
@@ -58,36 +56,12 @@ function labelStatus(status: string): string {
   return status === 'DISETUJUI' ? 'Disetujui' : status === 'BERJALAN' ? 'Berjalan' : status;
 }
 
-function LanggananMaster({
-  klien,
-  periodeId,
-  onPerubahan,
-  onStatus,
-}: {
-  klien: SupabaseClient;
-  periodeId: string;
-  onPerubahan: () => void;
-  onStatus: (status: StatusKoneksiRealtime) => void;
-}) {
-  useMasterGanttRealtime({ klien, periodeId, onPerubahan, onStatus });
-  return null;
-}
-
-export function MasterGantt({
-  periodeId,
-  supabaseUrl,
-  supabaseKey,
-}: {
-  periodeId: string;
-  supabaseUrl: string | null;
-  supabaseKey: string | null;
-}) {
+export function MasterGantt({ periodeId }: { periodeId: string }) {
   const [baris, setBaris] = useState<BarisMasterApi[]>([]);
   const [memuat, setMemuat] = useState(true);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [pesanPembaruanError, setPesanPembaruanError] = useState<string | null>(null);
   const [koneksi, setKoneksi] = useState<StatusKoneksiRealtime>('menghubungkan');
-  const [klien, setKlien] = useState<SupabaseClient | null>(null);
   const [highlightedTaskIds, setHighlightedTaskIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -174,24 +148,8 @@ export function MasterGantt({
     };
   }, [muat]);
 
-  useEffect(() => {
-    if (!supabaseUrl || !supabaseKey) {
-      ubahKoneksi('terputus');
-      return;
-    }
-    let batal = false;
-    muatKlienRealtime(supabaseUrl, supabaseKey).then(
-      (baru) => {
-        if (!batal) setKlien(baru);
-      },
-      () => {
-        if (!batal) ubahKoneksi('terputus');
-      },
-    );
-    return () => {
-      batal = true;
-    };
-  }, [supabaseKey, supabaseUrl, ubahKoneksi]);
+  // ADR-078: pembaruan berkala (sidik versi) menggantikan langganan Supabase Realtime.
+  useMasterGanttRealtime({ periodeId, onPerubahan: () => void muat(), onStatus: ubahKoneksi });
 
   useEffect(() => {
     const terputus = () => ubahKoneksi('terputus');
@@ -255,14 +213,6 @@ export function MasterGantt({
 
   return (
     <section data-testid="master-gantt" aria-labelledby="master-gantt-title" className="space-y-3">
-      {klien ? (
-        <LanggananMaster
-          klien={klien}
-          periodeId={periodeId}
-          onPerubahan={() => void muat()}
-          onStatus={ubahKoneksi}
-        />
-      ) : null}
       <span
         data-testid="master-gantt-realtime-status"
         data-state={koneksi}

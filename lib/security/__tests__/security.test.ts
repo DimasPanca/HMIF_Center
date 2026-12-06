@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BATAS, cekBatas, ipDari, originSah, respons429 } from '@/lib/security/rate-limit';
 
+// ADR-078: penghitung dipanggil lewat driver HTTP Neon (lib/db/edge.ts), bukan PostgREST Supabase.
+const kueri = vi.hoisted(() => ({ fn: null as null | ((teks: TemplateStringsArray, ...nilai: unknown[]) => Promise<unknown>) }));
+vi.mock('@/lib/db/edge', () => ({ sqlEdge: () => kueri.fn }));
+
 const H = (o: Record<string, string>) => new Headers(o);
 
 describe('security: verifikasi Origin (CSRF)', () => {
@@ -58,34 +62,28 @@ describe('security: rate limit', () => {
     expect(ipDari(H({}))).toBe('tanpa-ip');
   });
 
-  it('memanggil rate_limit_cek lewat PostgREST dengan kunci service, dan meneruskan hasilnya', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
-    vi.stubEnv('SUPABASE_SECRET_KEY', 'sb_secret_uji');
-    const f = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ ok: false, jumlah: 101, batas: 100, sisa_detik: 42 })),
-    );
-    vi.stubGlobal('fetch', f);
+  it('memanggil rate_limit_cek lewat driver Neon dan meneruskan hasilnya', async () => {
+    const jejak: unknown[][] = [];
+    kueri.fn = async (teks, ...nilai) => {
+      jejak.push([teks.join('?'), ...nilai]);
+      return [{ r: { ok: false, jumlah: 101, batas: 100, sisa_detik: 42 } }];
+    };
     const h = await cekBatas('approve-surat:u1', 100, 3600);
     expect(h).toEqual({ ok: false, jumlah: 101, batas: 100, sisaDetik: 42 });
-    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://x.supabase.co/rest/v1/rpc/rate_limit_cek');
-    expect((init.headers as Record<string, string>).apikey).toBe('sb_secret_uji');
-    expect(JSON.parse(init.body as string)).toEqual({
-      p_kunci: 'approve-surat:u1',
-      p_batas: 100,
-      p_jendela_detik: 3600,
-    });
+    expect(String(jejak[0]![0])).toContain('rate_limit_cek(');
+    expect(jejak[0]!.slice(1)).toEqual(['approve-surat:u1', 100, 3600]);
+    kueri.fn = null;
   });
 
   it('penghitung tak terjangkau → fail-open (dibuka), bukan memblokir aplikasi', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://x.supabase.co');
-    vi.stubEnv('SUPABASE_SECRET_KEY', 'k');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Promise.reject(new Error('ECONNRESET'))),
-    );
+    kueri.fn = async () => Promise.reject(new Error('ECONNRESET'));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await cekBatas('umum:1.2.3.4', 300, 60)).toMatchObject({ ok: true, dibuka: true });
+    kueri.fn = null;
+  });
+
+  it('tanpa database Neon (mis. dev lokal) → dibuka', async () => {
+    kueri.fn = null;
     expect(await cekBatas('umum:1.2.3.4', 300, 60)).toMatchObject({ ok: true, dibuka: true });
   });
 

@@ -19,36 +19,16 @@
  * adalah jalan masuk ke akun ber-role.
  *
  * ===========================================================================
- * AKUN SUPABASE AUTH DIBUAT SAAT DIUNDANG, BUKAN SAAT DIAKTIFKAN
+ * AKUN DIBUAT SAAT DIUNDANG, PASSWORD SAAT DIAKTIFKAN (ADR-078)
  * ===========================================================================
- * `app_user.id` WAJIB sama dengan `auth.users.id` (migrasi 003), dan
- * `invitation.user_id` menunjuk `app_user`. Supabase tidak mengizinkan id akun
- * ditentukan pemanggil, jadi urutannya hanya bisa satu arah: buat akun auth
- * lebih dulu, pakai id-nya untuk `app_user`.
+ * Akun = baris `app_user` (is_active false) tanpa baris `kredensial`, sehingga
+ * tidak dapat dimasuki sampai `aktivasi()` menyetel password pilihan pemiliknya.
+ * Semuanya dalam SATU transaksi Postgres. Dulu akun dibuat Supabase Auth lewat
+ * HTTP (dua sistem tanpa satu transaksi, dengan kompensasi dan kode AUTH_YATIM);
+ * sejak pindah ke login mandiri keadaan akun yatim tidak mungkin terjadi lagi.
+ * Kode AUTH_YATIM dipertahankan di tipe hanya supaya kontrak API tidak berubah.
  *
- * Passwordnya diisi nilai acak yang tidak pernah keluar dari fungsi ini dan
- * tidak pernah diketahui siapa pun. `aktivasi()` yang menggantinya. Akun yang
- * undangannya tidak pernah dipakai karena itu tidak dapat dimasuki: passwordnya
- * tidak diketahui, dan `is_active` masih false.
- *
- * ===========================================================================
- * SATU KELEMAHAN YANG DISADARI: DUA SISTEM, SATU TRANSAKSI TIDAK MUNGKIN
- * ===========================================================================
- * Membuat akun auth adalah panggilan HTTP ke Supabase; menyimpan `app_user`
- * adalah transaksi Postgres. Tidak ada transaksi yang mencakup keduanya.
- *
- * Bila penyimpanan gagal setelah akun auth terbuat, akun itu menjadi yatim —
- * ada di `auth.users`, tidak ada di `app_user`. Keadaan itu persis yang dialami
- * akun uji `e2e-tanpa-profil`, dan dari sisi pengguna tidak dapat dibedakan
- * dari kredensial salah (lihat `login()`).
- *
- * Karena itu ada kompensasi: bila penyimpanan melempar, akun auth-nya DIHAPUS
- * lagi. Kompensasi bisa saja ikut gagal — jaringan putus di antara keduanya —
- * dan itu tidak dapat dihilangkan, hanya dipersempit. Yang tersisa dilaporkan
- * lewat `kode: 'AUTH_YATIM'` supaya Admin tahu harus menghubungi pemegang kunci,
- * bukan mengira sistemnya rusak.
- *
- * Sumber: PRD F-1.2 · USER_FLOW §2.1, §2.2 · SYSTEM_DESIGN §16.2 · migrasi 003
+ * Sumber: PRD F-1.2 · USER_FLOW §2.1, §2.2 · SYSTEM_DESIGN §16.2 · migrasi 003, 065
  */
 
 import crypto from 'node:crypto';
@@ -58,6 +38,7 @@ import { db } from '@/lib/db/client';
 import type { Konteks } from './guard';
 import { lingkupUntuk, type RoleCode } from './permissions';
 import { SkemaAktivasi, SkemaUbahPengguna, SkemaUndang } from './skema-pengguna';
+import { hashSandi } from './sandi';
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/auth/invitation.ts adalah modul server-only.');
@@ -191,83 +172,31 @@ export function hashToken(token: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Supabase Admin API
+// Akun login (ADR-078: tabel kredensial di database sendiri, bukan Supabase Auth)
 // ---------------------------------------------------------------------------
 
 /**
- * Env dibaca DI DALAM fungsi, bukan di tingkat modul.
- *
- * Pola yang sama pernah salah empat kali di project ini dan gejalanya selalu
- * sama: berkas yang sekadar mengimpor modul ini gagal di lingkungan yang
- * env-nya belum lengkap, dan `next build` ikut jatuh dengan pesan yang menunjuk
- * ke dalam node_modules. Dijaga `npm run check:lazy-env`.
+ * Id akun baru. Dulu dibuat Supabase Auth lewat HTTP (dua sistem, tanpa satu transaksi — sumber kasus
+ * AUTH_YATIM). Kini akun = baris `app_user` saja dan belum punya baris `kredensial`, sehingga tidak bisa
+ * dimasuki sampai `aktivasi()` menyetel password. Semuanya dalam satu transaksi Postgres.
  */
-function konfigAuth(): { url: string; kepala: Record<string, string> } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const secret = process.env.SUPABASE_SECRET_KEY;
-
-  if (!url || !secret) {
-    throw new Error(
-      'NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SECRET_KEY belum diisi. Jalankan: npm run check:env',
-    );
-  }
-
-  return {
-    url,
-    kepala: { apikey: secret, Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-  };
+async function buatAkunAuth(_email: string): Promise<string> {
+  return crypto.randomUUID();
 }
 
-async function buatAkunAuth(email: string): Promise<string> {
-  const { url, kepala } = konfigAuth();
-
-  const r = await fetch(`${url}/auth/v1/admin/users`, {
-    method: 'POST',
-    headers: kepala,
-    body: JSON.stringify({
-      email,
-      // Password acak yang tidak pernah keluar dari fungsi ini. Yang menggantinya
-      // `aktivasi()`. Panjang 48 byte supaya tidak dapat ditebak seandainya
-      // seseorang mencoba masuk sebelum undangannya dipakai.
-      password: crypto.randomBytes(48).toString('base64url'),
-      // Tanpa ini Supabase menuntut konfirmasi lewat surat. MVP tidak punya
-      // layanan email (PRD §6.2), jadi surat itu tidak akan pernah sampai dan
-      // akunnya terkunci selamanya.
-      email_confirm: true,
-    }),
-  });
-
-  if (!r.ok) throw new Error(`Gagal membuat akun auth: ${r.status} ${await r.text()}`);
-  return ((await r.json()) as { id: string }).id;
+/** Tidak ada akun di sistem luar yang perlu dibersihkan; baris app_user ikut batal bersama transaksinya. */
+async function hapusAkunAuth(_id: string): Promise<void> {
+  // sengaja kosong
 }
 
-/**
- * Menghapus akun auth. MELEMPAR bila gagal, dan itu yang penting.
- *
- * Versi pertama memanggil `fetch` tanpa memeriksa `r.ok`. Akibatnya kompensasi
- * yang gagal tidak pernah terdeteksi: blok penanganan di `undang()` mengira
- * pembersihannya berhasil, melempar error aslinya, dan cabang `AUTH_YATIM`
- * menjadi kode mati. Admin tidak akan pernah diberi tahu bahwa ada akun auth
- * tanpa `app_user` yang harus dibersihkan tangan — persis keadaan yang paling
- * sulit didiagnosis dari luar, karena dari sisi pengguna ia tidak dapat
- * dibedakan dari kredensial salah.
- */
-async function hapusAkunAuth(id: string): Promise<void> {
-  const { url, kepala } = konfigAuth();
-  const r = await fetch(`${url}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers: kepala });
-  if (!r.ok) throw new Error(`Gagal menghapus akun auth: ${r.status} ${await r.text()}`);
-}
-
-async function setPasswordAuth(id: string, password: string): Promise<void> {
-  const { url, kepala } = konfigAuth();
-
-  const r = await fetch(`${url}/auth/v1/admin/users/${id}`, {
-    method: 'PUT',
-    headers: kepala,
-    body: JSON.stringify({ password, email_confirm: true }),
-  });
-
-  if (!r.ok) throw new Error(`Gagal menyetel password: ${r.status} ${await r.text()}`);
+/** Menyetel password di transaksi aktivasi; sesi lama pengguna itu (bila ada) diakhiri. */
+async function setPasswordAuth(tx: TxKlien, id: string, password: string): Promise<void> {
+  const hash = await hashSandi(password);
+  await tx.$executeRaw`
+    INSERT INTO kredensial (user_id, password_hash) VALUES (${id}::uuid, ${hash})
+    ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, diubah_at = now()
+  `;
+  await tx.$executeRaw`DELETE FROM sesi_login WHERE user_id = ${id}::uuid`;
 }
 
 // ---------------------------------------------------------------------------
@@ -380,20 +309,9 @@ export async function undang(
       },
     };
   } catch (e) {
-    // Kompensasi: akun auth yang sudah terbuat dihapus lagi supaya tidak
-    // menjadi yatim. Lihat catatan di kepala berkas — kompensasi ini sendiri
-    // bisa gagal, dan sisanya dilaporkan sebagai AUTH_YATIM.
-    try {
-      await hapusAkunAuth(userId);
-    } catch {
-      return {
-        ok: false,
-        kode: 'AUTH_YATIM',
-        pesan:
-          'Undangan gagal disimpan dan akun autentikasinya tidak dapat dibersihkan otomatis. ' +
-          `Hubungi pemegang kunci Supabase untuk menghapus akun ${v.email}.`,
-      };
-    }
+    // ADR-078: akun tidak lagi hidup di sistem luar. Bila penyimpanan gagal, seluruh transaksi batal dan
+    // tidak ada akun yatim yang perlu dibersihkan; galatnya diteruskan apa adanya.
+    await hapusAkunAuth(userId);
     throw e;
   }
 }
@@ -516,7 +434,7 @@ export async function aktivasi(
 
   const { user_id: userId, email } = diklaim[0];
 
-  await setPasswordAuth(userId, v.password);
+  await setPasswordAuth(tx, userId, v.password);
 
   await tx.$executeRaw`
     UPDATE app_user SET is_active = true, updated_at = now() WHERE id = ${userId}::uuid

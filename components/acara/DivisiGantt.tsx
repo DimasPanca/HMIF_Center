@@ -19,15 +19,7 @@ import { GanttEditor } from '@/components/gantt/GanttEditor';
 import { Button } from '@/components/ui/button';
 import type { DataChart } from '@/lib/gantt/service';
 
-export function DivisiGantt({
-  data,
-  supabaseUrl,
-  supabaseKey,
-}: {
-  data: DataChart;
-  supabaseUrl: string | null;
-  supabaseKey: string | null;
-}) {
+export function DivisiGantt({ data }: { data: DataChart }) {
   return (
     <div className="space-y-2" data-testid="divisi-gantt">
       <div className="flex items-center justify-between gap-2">
@@ -43,8 +35,6 @@ export function DivisiGantt({
       <GanttEditor
         awal={data}
         chartId={data.chart.id}
-        supabaseUrl={supabaseUrl}
-        supabaseKey={supabaseKey}
       />
     </div>
   );

@@ -84,34 +84,20 @@ const UNDANGAN_SAH = {
   roles: [{ role: 'KADEPT' as const, departemen_id: DEPT }],
 };
 
-/** Meniru Admin API Supabase; mengembalikan id tetap supaya dapat di-assert. */
-function stubAuth(opsi: { gagalBuat?: boolean; gagalHapus?: boolean } = {}) {
+/**
+ * ADR-078: akun tidak lagi dibuat lewat HTTP ke Supabase Auth. `fetch` tetap distub dan dicatat supaya
+ * tes membuktikan undangan/aktivasi TIDAK memanggil layanan luar mana pun.
+ */
+function stubAuth() {
   const jejak: { url: string; method: string }[] = [];
-
   vi.stubGlobal('fetch', (url: string, init?: { method?: string }) => {
     jejak.push({ url: String(url), method: init?.method ?? 'GET' });
-
-    if (String(url).includes('/admin/users') && init?.method === 'POST') {
-      return Promise.resolve({
-        ok: !opsi.gagalBuat,
-        status: opsi.gagalBuat ? 500 : 200,
-        text: () => Promise.resolve('gagal'),
-        json: () => Promise.resolve({ id: ID_BARU }),
-      } as Response);
-    }
-    return Promise.resolve({
-      ok: !opsi.gagalHapus,
-      status: opsi.gagalHapus ? 500 : 200,
-      text: () => Promise.resolve('gagal'),
-      json: () => Promise.resolve({}),
-    } as Response);
+    return Promise.reject(new Error('fetch tidak boleh dipanggil'));
   });
-
-  process.env.NEXT_PUBLIC_SUPABASE_URL ??= 'https://uji.supabase.test';
-  process.env.SUPABASE_SECRET_KEY ??= 'rahasia-uji';
-
   return jejak;
 }
+
+const POLA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -347,15 +333,18 @@ describe('undang', () => {
     expect(h.kode).toBe('NIM_TERDAFTAR');
   });
 
-  it('undangan sah menghasilkan tautan dan menyimpan barisnya', async () => {
-    stubAuth();
+  it('undangan sah menghasilkan tautan dan menyimpan barisnya tanpa layanan luar', async () => {
+    const jejak = stubAuth();
     const k = klienTiruan([[], [], [], [{ id: 'inv-1' }]]);
     const h = await undang(k.tx, konteks(), UNDANGAN_SAH, 'https://app.test/');
 
     expect(h.ok).toBe(true);
     if (!h.ok) return;
-    expect(h.nilai.userId).toBe(ID_BARU);
+    expect(h.nilai.userId).toMatch(POLA_UUID);
     expect(h.nilai.tautan).toMatch(/^https:\/\/app\.test\/undangan\/[A-Za-z0-9_-]{43}$/);
+    expect(jejak).toHaveLength(0);
+    // Akun belum punya password: kredensial baru ditulis saat aktivasi.
+    expect(k.panggilan.some((p) => p.sql.includes('kredensial'))).toBe(false);
   });
 
   // ==========================================================================
@@ -411,10 +400,9 @@ describe('undang', () => {
     expect(k.panggilan.filter((p) => p.sql.includes('INSERT INTO user_role'))).toHaveLength(2);
   });
 
-  it('penyimpanan gagal memicu penghapusan akun auth', async () => {
+  it('penyimpanan gagal dilempar apa adanya: satu transaksi, tidak ada akun yatim', async () => {
     const jejak = stubAuth();
     const k = {
-      panggilan: [] as Panggilan[],
       tx: {
         $queryRaw: () => Promise.resolve([]),
         $executeRaw: () => Promise.reject(new Error('constraint pecah')),
@@ -424,24 +412,7 @@ describe('undang', () => {
     await expect(undang(k.tx, konteks(), UNDANGAN_SAH, 'https://app.test')).rejects.toThrow(
       'constraint pecah',
     );
-    expect(jejak.some((j) => j.method === 'DELETE')).toBe(true);
-  });
-
-  it('penghapusan yang ikut gagal dilaporkan sebagai AUTH_YATIM', async () => {
-    stubAuth({ gagalHapus: true });
-    const k = {
-      tx: {
-        $queryRaw: () => Promise.resolve([]),
-        $executeRaw: () => Promise.reject(new Error('constraint pecah')),
-      } as unknown as Parameters<typeof undang>[0],
-    };
-
-    const h = await undang(k.tx, konteks(), UNDANGAN_SAH, 'https://app.test');
-    expect(h.ok).toBe(false);
-    if (h.ok) return;
-    expect(h.kode).toBe('AUTH_YATIM');
-    // Admin harus tahu email mana yang harus dibersihkan tangan.
-    expect(h.pesan).toContain('nadia@untirta.ac.id');
+    expect(jejak).toHaveLength(0);
   });
 });
 
@@ -468,14 +439,21 @@ describe('aktivasi', () => {
     expect(klaim.params).toContain(hashToken(TOKEN));
   });
 
-  it('password disetel SESUDAH klaim berhasil', async () => {
+  it('password disetel SESUDAH klaim berhasil, sebagai hash scrypt di transaksi yang sama', async () => {
     const jejak = stubAuth();
     const k = klienTiruan([[{ user_id: ID_BARU, email: 'n@u.test' }], []]);
     await aktivasi(k.tx, { token: TOKEN, password: 'Rahasia1', konfirmasi: 'Rahasia1' });
 
     // Urutan sebaliknya membuat permintaan yang KALAH tetap sempat mengganti
     // password milik pemenang.
-    expect(jejak.filter((j) => j.method === 'PUT')).toHaveLength(1);
+    const iKlaim = k.panggilan.findIndex((p) => p.sql.includes('UPDATE invitation'));
+    const tulis = k.panggilan.filter((p) => p.sql.includes('INSERT INTO kredensial'));
+    expect(tulis).toHaveLength(1);
+    expect(k.panggilan.indexOf(tulis[0]!)).toBeGreaterThan(iKlaim);
+    // Password polos tidak pernah masuk parameter SQL; hash scrypt yang masuk.
+    expect(k.semuaParam().map(String)).not.toContain('Rahasia1');
+    expect(tulis[0]!.params.some((x) => String(x).startsWith('scrypt$'))).toBe(true);
+    expect(jejak).toHaveLength(0);
   });
 
   it('mengaktifkan app_user setelah password tersimpan', async () => {
