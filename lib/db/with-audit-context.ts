@@ -108,6 +108,16 @@ async function pasangKonteks(tx: TxKlien, k: Konteks): Promise<void> {
  * sana berarti kueri berjalan di koneksi lain tanpa konteks audit — dan
  * jejaknya kehilangan IP serta user agent tanpa satu pun error.
  */
+/**
+ * User agent untuk baris audit. Mutasi yang dijalankan dari kartu draf Dhana (header `X-Via: dhana`,
+ * ADR-080) diberi akhiran " (via Dhana)" supaya jejaknya terlihat di Audit Log. Header ini hanya
+ * label: pelakunya tetap pengguna yang masuk, dan haknya tetap diperiksa route.
+ */
+export function labelUserAgent(req: Request): string {
+  const ua = req.headers.get('user-agent') ?? '';
+  return req.headers.get('x-via') === 'dhana' ? `${ua} (via Dhana)` : ua;
+}
+
 export async function withAuditContext<T>(
   req: Request,
   pelaku: Pelaku,
@@ -120,7 +130,7 @@ export async function withAuditContext<T>(
   opsi?: { timeout?: number },
 ): Promise<T> {
   const ip = ambilIp(req);
-  const userAgent = req.headers.get('user-agent') ?? '';
+  const userAgent = labelUserAgent(req);
   const userId = pelaku?.sesi.userId ?? null;
 
   return db.$transaction(

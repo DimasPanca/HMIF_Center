@@ -66,6 +66,7 @@ export const aksiForm: AksiDhana = {
   izin: 'form.create',
   petunjuk: [
     'Membuat formulir (pengganti Google Form) berstatus DRAF lengkap dengan pertanyaannya.',
+    'Wewenang: form organisasi (tanpa acara) hanya dibuat Ketua, Wakil, Sekretaris Umum, atau Admin; pengurus lain hanya boleh membuat form untuk acara tempat ia menjadi panitia (pilih acaranya di rujukan). Bila pengguna bukan pimpinan dan daftar acaranya kosong, jangan buat draf: jelaskan bahwa form organisasi dibuat lewat Sekretaris Umum.',
     'kategori: PENDAFTARAN dan EVALUASI WAJIB terikat acara (isi rujukan kepanitiaan_id dengan nama acara); untuk pendaftaran kegiatan tanpa acara besar (mis. studi banding, pelatihan) pakai LAINNYA. OPEN_RECRUITMENT untuk oprec, PENDATAAN_PENGURUS untuk mendata pengurus.',
     'akses: INTERNAL bila hanya pengurus yang mengisi, PUBLIK bila peserta luar. Tipe pertanyaan: TEKS_SINGKAT, PARAGRAF, PILIHAN_GANDA, KOTAK_CENTANG, DROPDOWN, SKALA, TANGGAL, WAKTU, EMAIL, ANGKA, UNGGAH_BERKAS, KISI_PILIHAN, KISI_CENTANG.',
     'PILIHAN_GANDA/KOTAK_CENTANG/DROPDOWN wajib punya opsi.pilihan (daftar teks). Tandai wajib:true untuk isian penting (nama, NIM, kontak). Jangan memakai peran.',

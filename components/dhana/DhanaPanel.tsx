@@ -5,6 +5,9 @@
  * Muncul di pojok kiri bawah (desktop: di samping sidebar; HP: lembar di bawah). Percakapan hanya
  * hidup di state komponen ini — tidak disimpan di server maupun browser.
  *
+ * Mode agent (ADR-080): balasan bisa berupa kartu pertanyaan (`KartuPertanyaan`) atau kartu draf
+ * (`KartuDraf`) yang baru menyimpan setelah pengguna menekan konfirmasi.
+ *
  * Test id: dhana-panel, dhana-input, dhana-kirim, dhana-pesan, dhana-tutup.
  */
 
@@ -12,7 +15,11 @@ import { ArrowUp, BookOpen, RotateCcw, Scale, Sparkles, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
+import { KartuDraf } from '@/components/dhana/KartuDraf';
+import { KartuPertanyaan } from '@/components/dhana/KartuPertanyaan';
 import { Inline } from '@/components/guide/IsiMarkdown';
+import type { ButirTanya } from '@/lib/dhana/agent/amplop';
+import type { DrafKlien } from '@/lib/dhana/agent/susun';
 import { cn } from '@/lib/utils';
 
 interface Sumber {
@@ -26,9 +33,35 @@ interface Pesan {
   teks: string;
   sumber?: Sumber[];
   galat?: boolean;
+  tanya?: { pengantar: string; butir: ButirTanya[] };
+  draf?: DrafKlien;
 }
 
-const SARAN = ['Surat Keterangan Aktif menunggu persetujuan siapa?', 'Bagaimana cara upload nota?', 'Berapa lama masa jabatan pengurus HMIF?'];
+type DataDhana =
+  | { jenis?: 'jawaban'; jawaban: string; sumber: Sumber[] }
+  | { jenis: 'pertanyaan'; pengantar: string; butir: ButirTanya[]; sumber: Sumber[] }
+  | { jenis: 'draf'; draf: DrafKlien; sumber: Sumber[] };
+
+/** Teks riwayat untuk model: kartu diringkas supaya Dhana ingat apa yang sudah ia tanyakan/usulkan. */
+function teksRiwayat(p: Pesan): string {
+  if (p.tanya) return [p.tanya.pengantar, ...p.tanya.butir.map((b) => `- ${b.tanya}`)].filter(Boolean).join('\n');
+  if (p.draf) return `[Draf ${p.draf.aksi}] ${p.draf.ringkasan}\nIsi: ${JSON.stringify(p.draf.isi)}`.slice(0, 4400);
+  return p.teks;
+}
+
+/** Ubah data respons menjadi pesan panel. */
+function pesanDari(d: DataDhana): Pesan {
+  if (d.jenis === 'pertanyaan') return { peran: 'dhana', teks: d.pengantar, tanya: { pengantar: d.pengantar, butir: d.butir }, sumber: d.sumber };
+  if (d.jenis === 'draf') return { peran: 'dhana', teks: d.draf.ringkasan, draf: d.draf, sumber: d.sumber };
+  return { peran: 'dhana', teks: d.jawaban, sumber: d.sumber };
+}
+
+const SARAN = [
+  'Surat Keterangan Aktif menunggu persetujuan siapa?',
+  'Bagaimana cara upload nota?',
+  'Buatkan form pendaftaran studi banding',
+  'Berapa lama masa jabatan pengurus HMIF?',
+];
 
 export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; onTutup: () => void; sidebarDilipat: boolean }) {
   const [pesan, setPesan] = useState<Pesan[]>([]);
@@ -60,13 +93,13 @@ export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; o
       const r = await fetch('/api/dhana', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pesan: riwayat.slice(-16).map(({ peran, teks: t }) => ({ peran, teks: t })) }),
+        body: JSON.stringify({ pesan: riwayat.slice(-16).map((p) => ({ peran: p.peran, teks: teksRiwayat(p) || '…' })) }),
       });
       const d = (await r.json().catch(() => null)) as
-        | { ok: true; data: { jawaban: string; sumber: Sumber[] } }
+        | { ok: true; data: DataDhana }
         | { ok: false; error: { message: string } }
         | null;
-      if (d?.ok) setPesan((p) => [...p, { peran: 'dhana', teks: d.data.jawaban, sumber: d.data.sumber }]);
+      if (d?.ok) setPesan((p) => [...p, pesanDari(d.data)]);
       else setPesan((p) => [...p, { peran: 'dhana', teks: d && !d.ok ? d.error.message : 'Dhana belum bisa menjawab. Coba lagi.', galat: true }]);
     } catch {
       setPesan((p) => [...p, { peran: 'dhana', teks: 'Koneksi terputus. Periksa internet lalu coba lagi.', galat: true }]);
@@ -120,6 +153,10 @@ export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; o
                 Sanskerta, <em>dhana</em> berarti kekayaan: pengetahuan adalah kekayaan yang dapat dibagikan.
               </p>
               <p>Tanyakan cara memakai HMIF Center, alur persetujuan, atau aturan organisasi (AD/ART HMIF, BEM FT, Peraturan Fakultas).</p>
+              <p>
+                Aku juga bisa <strong className="font-semibold text-primary">membuatkan draf</strong> form, proker, kartu Kanban, dan lainnya. Kamu memeriksa dulu, lalu
+                menekan konfirmasi. Hal sensitif seperti RAB, nota, dan LPJ tetap dikerjakan sendiri.
+              </p>
             </div>
             <ul className="space-y-2">
               {SARAN.map((s) => (
@@ -139,9 +176,15 @@ export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; o
               </div>
             ) : (
               <div key={i} className="space-y-2" data-testid="dhana-pesan" data-peran="dhana">
-                <div className={cn('text-[14px] leading-6 whitespace-pre-wrap', p.galat ? 'rounded-lg bg-[var(--danger-subtle)] px-3 py-2 text-[var(--danger)]' : 'text-primary')}>
-                  <Inline teks={p.teks} />
-                </div>
+                {p.tanya ? (
+                  <KartuPertanyaan pengantar={p.tanya.pengantar} butir={p.tanya.butir} nonaktif={memuat || i !== pesan.length - 1} onKirim={(t) => void kirim(t)} />
+                ) : p.draf ? (
+                  <KartuDraf draf={p.draf} />
+                ) : (
+                  <div className={cn('text-[14px] leading-6 whitespace-pre-wrap', p.galat ? 'rounded-lg bg-[var(--danger-subtle)] px-3 py-2 text-[var(--danger)]' : 'text-primary')}>
+                    <Inline teks={p.teks} />
+                  </div>
+                )}
                 {p.sumber?.length ? (
                   <ul className="flex flex-wrap gap-1.5">
                     {p.sumber.map((s) =>
@@ -150,7 +193,7 @@ export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; o
                         <li key={`${s.dokId}-${s.id}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-subtle px-2.5 py-1 text-[12px] text-secondary">
                           <Scale className="size-3 shrink-0" aria-hidden="true" />
                           <span className="truncate">
-                            {s.dokJudul.replace(/s*(.*)$/, '')} · {s.judul.replace(/s+-s+.*$/, '')}
+                            {s.dokJudul.replace(/\s*\(.*\)$/, '')} · {s.judul.replace(/\s+-\s+.*$/, '')}
                           </span>
                         </li>
                       ) : (
