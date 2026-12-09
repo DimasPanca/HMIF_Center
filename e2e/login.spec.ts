@@ -48,7 +48,7 @@
  * biasanya halaman login. Dua hal dikerjakan supaya itu tidak terulang:
  *
  *   1. `login()` kini membedakan 429 dari penyedia dan tidak lagi menyebutnya
- *      "Email atau password salah" (lib/auth/session.ts).
+ *      "NIM/email atau password salah" (lib/auth/session.ts).
  *   2. Pembatas aplikasi hanya diuji di proyek desktop, dan tiap jalan memakai
  *      IP sintetis sendiri (playwright.config.ts).
  *
@@ -161,7 +161,7 @@ test.describe('login berhasil', () => {
 test.describe('pesan gagal tidak membocorkan apa pun', () => {
   test('password salah menampilkan pesan generik', async ({ page }) => {
     await isiDanKirim(page, AKUN.aktif.email, PASSWORD_SALAH);
-    expect(await pesanGalat(page)).toContain('Email atau password salah');
+    expect(await pesanGalat(page)).toContain('NIM/email atau password salah');
   });
 
   test('EMAIL TIDAK TERDAFTAR MENAMPILKAN PESAN YANG SAMA PERSIS', async ({ page }) => {
@@ -184,7 +184,7 @@ test.describe('pesan gagal tidak membocorkan apa pun', () => {
     // Keadaan nyata: undangan yang belum tuntas. Menyebutkannya membocorkan
     // keadaan internal sistem kepada orang yang belum tentu berhak tahu.
     await isiDanKirim(page, AKUN.tanpaProfil.email, PASSWORD_UJI);
-    expect(await pesanGalat(page)).toContain('Email atau password salah');
+    expect(await pesanGalat(page)).toContain('NIM/email atau password salah');
   });
 
   test('akun nonaktif ditolak MESKI passwordnya benar', async ({ page }) => {
@@ -232,7 +232,7 @@ test.describe('pembatas percobaan', () => {
       await isiDanKirim(page, email, PASSWORD_SALAH);
       const pesan = await pesanGalat(page);
       expect(pesan, `percobaan ke-${i} seharusnya masih pesan generik`).toContain(
-        'Email atau password salah',
+        'NIM/email atau password salah',
       );
     }
 
@@ -240,7 +240,7 @@ test.describe('pembatas percobaan', () => {
     await isiDanKirim(page, email, PASSWORD_SALAH);
     const pesanKeenam = await pesanGalat(page);
 
-    expect(pesanKeenam).not.toContain('Email atau password salah');
+    expect(pesanKeenam).not.toContain('NIM/email atau password salah');
     expect(pesanKeenam).toMatch(/terlalu banyak/i);
     // Harus menyebut berapa lama harus menunggu, bukan sekadar "coba lagi".
     expect(pesanKeenam).toMatch(/menit/i);

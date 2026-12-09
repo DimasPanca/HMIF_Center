@@ -4,8 +4,11 @@
  * Tambah / ubah / hapus satu pengurus (T-107). Validasi klien memakai
  * `SkemaPengurus` yang sama dengan server (K-04).
  *
- * Test id: form-pengurus-{nama_lengkap|nim|jabatan|departemen|angkatan|aktif},
+ * Test id: form-pengurus-{nama_lengkap|nim|jabatan|departemen|angkatan|aktif|kontak-nomor|kontak-nama},
  * form-pengurus-simpan, form-pengurus-hapus, form-pengurus-galat.
+ *
+ * Kontak darurat (ADR-079) hanya tampil bagi yang berhak menulisnya (Admin/Sekum); dikirim sebagai
+ * `kontak_darurat`, dan kosong keduanya berarti dihapus.
  */
 
 import * as React from 'react';
@@ -26,9 +29,22 @@ export interface PengurusForm {
   departemen_id: string | null;
   angkatan: number | null;
   is_aktif: boolean;
+  kontak_nomor?: string;
+  kontak_nomor_2?: string;
+  kontak_nama_hubungan?: string;
 }
 
-const KOSONG: PengurusForm = { nama_lengkap: '', nim: '', jabatan: '', departemen_id: null, angkatan: null, is_aktif: true };
+const KOSONG: PengurusForm = {
+  nama_lengkap: '',
+  nim: '',
+  jabatan: '',
+  departemen_id: null,
+  angkatan: null,
+  is_aktif: true,
+  kontak_nomor: '',
+  kontak_nomor_2: '',
+  kontak_nama_hubungan: '',
+};
 
 export function FormPengurusDialog({
   open,
@@ -36,6 +52,7 @@ export function FormPengurusDialog({
   awal,
   departemen,
   bolehHapus,
+  bolehKontak = false,
   onSelesai,
 }: {
   open: boolean;
@@ -43,6 +60,7 @@ export function FormPengurusDialog({
   awal: PengurusForm | null;
   departemen: DepartemenPilihan[];
   bolehHapus: boolean;
+  bolehKontak?: boolean;
   onSelesai: () => void;
 }) {
   const [nilai, setNilai] = React.useState<PengurusForm>(awal ?? KOSONG);
@@ -90,7 +108,13 @@ export function FormPengurusDialog({
       setGalat(p.error.issues[0]?.message ?? 'Isian tidak valid.');
       return;
     }
-    void panggil(awal?.id ? `/api/pengurus/${awal.id}` : '/api/pengurus', awal?.id ? 'PATCH' : 'POST', p.data);
+    const body = bolehKontak
+      ? {
+          ...p.data,
+          kontak_darurat: { nomor: nilai.kontak_nomor ?? '', nomor_2: nilai.kontak_nomor_2 ?? '', nama_hubungan: nilai.kontak_nama_hubungan ?? '' },
+        }
+      : p.data;
+    void panggil(awal?.id ? `/api/pengurus/${awal.id}` : '/api/pengurus', awal?.id ? 'PATCH' : 'POST', body);
   }
 
   return (
@@ -145,6 +169,47 @@ export function FormPengurusDialog({
                 ))}
               </Select>
             </div>
+            {bolehKontak ? (
+              <fieldset className="grid gap-3 rounded-lg border border-subtle p-3">
+                <legend className="px-1 text-[12px] font-medium text-secondary">Kontak darurat (hanya terlihat pimpinan, Kadept, dan pemiliknya)</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${id}-kontak-nomor`}>Nomor darurat</Label>
+                    <Input
+                      id={`${id}-kontak-nomor`}
+                      inputMode="tel"
+                      value={nilai.kontak_nomor ?? ''}
+                      onChange={(e) => ubah('kontak_nomor', e.target.value)}
+                      maxLength={24}
+                      placeholder="0812-3456-7890"
+                      data-testid="form-pengurus-kontak-nomor"
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${id}-kontak-nomor-2`}>Nomor kedua (opsional)</Label>
+                    <Input
+                      id={`${id}-kontak-nomor-2`}
+                      inputMode="tel"
+                      value={nilai.kontak_nomor_2 ?? ''}
+                      onChange={(e) => ubah('kontak_nomor_2', e.target.value)}
+                      maxLength={24}
+                      data-testid="form-pengurus-kontak-nomor-2"
+                    />
+                  </div>
+                  <div className="grid gap-1.5 sm:col-span-2">
+                    <Label htmlFor={`${id}-kontak-nama`}>Nama - hubungan</Label>
+                    <Input
+                      id={`${id}-kontak-nama`}
+                      value={nilai.kontak_nama_hubungan ?? ''}
+                      onChange={(e) => ubah('kontak_nama_hubungan', e.target.value)}
+                      maxLength={150}
+                      placeholder="Siti Aminah - Ibu"
+                      data-testid="form-pengurus-kontak-nama"
+                    />
+                  </div>
+                </div>
+              </fieldset>
+            ) : null}
             <label className="flex items-center gap-2 text-[13px]">
               <Checkbox checked={nilai.is_aktif} onChange={(e) => ubah('is_aktif', e.target.checked)} data-testid="form-pengurus-aktif" />
               Masih aktif sebagai pengurus

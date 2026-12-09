@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, ArrowRight, LockKeyhole, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, LockKeyhole, UserRound } from 'lucide-react';
 import { useCallback, useState, type FormEvent } from 'react';
 
 import { LogoLogin, PanelLogin } from '@/components/auth/PanelLogin';
@@ -96,7 +96,7 @@ function LoginPage() {
           <LogoLogin />
           <p className="mt-8 text-[13px] font-medium text-[#0066A9]">Masuk ke HMIF Center</p>
           <h1 className="mt-1 text-[32px] leading-10 font-semibold tracking-[-0.025em] text-[#0A0F1F]">Selamat datang kembali!</h1>
-          <p className="mt-2 text-[15px] leading-6 text-[#475569]">Masukkan email dan kata sandi akun kepengurusan Anda.</p>
+          <p className="mt-2 text-[15px] leading-6 text-[#475569]">Masukkan NIM (atau email) dan kata sandi akun kepengurusan Anda.</p>
 
           <form
             ref={setFormRef}
@@ -108,21 +108,20 @@ function LoginPage() {
           >
             <div className="space-y-2">
               <label htmlFor="login-email" className="text-[13px] font-medium text-[#334155]">
-                Email
+                NIM atau email
               </label>
               <div className="relative">
-                <Mail aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748B]" />
+                <UserRound aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#64748B]" />
                 <input
                   id="login-email"
                   name="email"
-                  type="email"
+                  type="text"
                   data-testid="login-email"
-                  autoComplete="email"
+                  autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
-                  inputMode="email"
                   maxLength={254}
-                  placeholder="nama@hmif.or.id"
+                  placeholder="3337240001"
                   required
                   disabled={isSubmitting}
                   aria-describedby={errorMessage ? 'login-error-message' : undefined}

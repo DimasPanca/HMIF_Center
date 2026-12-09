@@ -26,6 +26,18 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
+- **2026-12-09, akun pengurus nyata (ADR-079)** — login NIM/email, ganti password di Profil, kontak darurat
+  (migrasi 066, tabel `pengurus_kontak_darurat`, akses terbatas), impor Excel `scripts/impor-pengurus.ts`.
+  - Sudah: kode + tes (verify hijau, db:test 47/47 di `hmif_uji`), impor 89 orang di `hmif_uji` lalu cek
+    login NIM per peran (Ketua/Wakil/Sekum/Bendum/Kadept/Anggota) + lingkup kontak darurat + ganti password.
+  - **Urutan ke produksi WAJIB:** (1) migrasi 066 ke `neondb` (`npm run db:migrate`), (2) baru push kode —
+    halaman Data Pengurus membaca tabel baru, (3) impor:
+    `npx tsx --env-file=.env.neon scripts/impor-pengurus.ts --berkas "../docs/Data Pengurus Kabinet Vardhana (Jawaban).xlsx" --keluaran "D:/Software/HMIF_Center/akun-pengurus/Akun Pengurus Kabinet Vardhana.xlsx" --terapkan --produksi`.
+    Simulasi produksi 2026-12-09: 88 akun baru, akun Dimas dicocokkan lewat nama (password tetap).
+  - 5 orang menyusul (Asep, Dafa, Muhammad Fajar Fauzan, Pradipta, Muhammad Raffi): tambah ke sheet bagian,
+    jalankan impor lagi (idempoten; `--keluaran` nama baru). RnD dan Mikat belum punya Ketua Departemen.
+  - Server uji lokal: konfigurasi preview `hmif-uji` (port 3100, `.env.test`, `.next-uji`).
+
 - **2026-12-07, LIVE di Neon** (`main` = 46bcbc5 + commit sesudahnya; deploy Production Vercel sukses).
   Pindah dari Supabase ke **Neon** (ADR-078): database `neondb` + Neon Object Storage
   (`hmif-private`/`hmif-public`), login mandiri (`kredensial` + `sesi_login`, migrasi 065; password lama

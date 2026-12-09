@@ -6,7 +6,11 @@
  *
  * Test id: pengurus-tabel, pengurus-baris-{nim}, pengurus-cari, pengurus-filter-departemen,
  * pengurus-filter-status, pengurus-tambah, pengurus-import, pengurus-export,
- * pengurus-pilih-{id}, pengurus-pilih-semua, pengurus-ubah-{id}, pengurus-buat-surat, pengurus-jumlah.
+ * pengurus-pilih-{id}, pengurus-pilih-semua, pengurus-ubah-{id}, pengurus-buat-surat, pengurus-jumlah,
+ * pengurus-kontak-{nim}.
+ *
+ * Kolom "Kontak darurat" (ADR-079) hanya dirender bila server mengirim `kontak`; isinya sudah disaring
+ * lingkup pembaca di server.
  */
 
 import { Download, FileSignature, Pencil, Upload, UserPlus } from 'lucide-react';
@@ -22,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { DepartemenPilihan } from '@/lib/pengurus/skema';
+import type { KontakDarurat } from '@/lib/pengurus/skema-kontak';
 import type { BarisPengurus } from '@/lib/pengurus/service';
 
 const MAKS_SURAT = 50;
@@ -30,12 +35,14 @@ export function PengurusTable({
   baris,
   departemen,
   filter,
+  kontak,
   izin,
 }: {
   baris: BarisPengurus[];
   departemen: DepartemenPilihan[];
   filter: { q?: string; departemen?: string; status?: string };
-  izin: { tulis: boolean; hapus: boolean; buatSurat: boolean };
+  kontak: Record<string, KontakDarurat> | null;
+  izin: { tulis: boolean; hapus: boolean; buatSurat: boolean; ubahKontak: boolean };
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -161,6 +168,7 @@ export function PengurusTable({
               <TableHead>Departemen</TableHead>
               <TableHead>Angkatan</TableHead>
               <TableHead>Status</TableHead>
+              {kontak ? <TableHead>Kontak darurat</TableHead> : null}
               {izin.tulis ? <TableHead>Aksi</TableHead> : null}
             </TableRow>
           </TableHeader>
@@ -194,6 +202,22 @@ export function PengurusTable({
                 <TableCell className="text-[13px]">{b.nama_departemen ?? '-'}</TableCell>
                 <TableCell className="tabular-nums text-[13px]">{b.angkatan ?? '-'}</TableCell>
                 <TableCell className="text-[13px]">{b.is_aktif ? 'Aktif' : <span className="text-tertiary">Nonaktif</span>}</TableCell>
+                {kontak ? (
+                  <TableCell className="text-[13px]" data-testid={`pengurus-kontak-${b.nim}`}>
+                    {kontak[b.id] ? (
+                      <>
+                        {[kontak[b.id]?.nomor, kontak[b.id]?.nomor_2].filter(Boolean).map((n) => (
+                          <a key={n} href={`tel:${n}`} className="mr-2 font-mono text-[12px] text-primary underline-offset-2 hover:underline">
+                            {n}
+                          </a>
+                        ))}
+                        <span className="block text-[12px] text-secondary">{kontak[b.id]?.nama_hubungan}</span>
+                      </>
+                    ) : (
+                      <span className="text-tertiary">-</span>
+                    )}
+                  </TableCell>
+                ) : null}
                 {izin.tulis ? (
                   <TableCell action>
                     <Button
@@ -203,7 +227,18 @@ export function PengurusTable({
                       onClick={() =>
                         setForm({
                           buka: true,
-                          awal: { id: b.id, nama_lengkap: b.nama_lengkap, nim: b.nim, jabatan: b.jabatan, departemen_id: b.departemen_id, angkatan: b.angkatan, is_aktif: b.is_aktif },
+                          awal: {
+                            id: b.id,
+                            nama_lengkap: b.nama_lengkap,
+                            nim: b.nim,
+                            jabatan: b.jabatan,
+                            departemen_id: b.departemen_id,
+                            angkatan: b.angkatan,
+                            is_aktif: b.is_aktif,
+                            kontak_nomor: kontak?.[b.id]?.nomor ?? '',
+                            kontak_nomor_2: kontak?.[b.id]?.nomor_2 ?? '',
+                            kontak_nama_hubungan: kontak?.[b.id]?.nama_hubungan ?? '',
+                          },
                         })
                       }
                       data-testid={`pengurus-ubah-${b.id}`}
@@ -226,6 +261,7 @@ export function PengurusTable({
             awal={form.awal}
             departemen={departemen}
             bolehHapus={izin.hapus}
+            bolehKontak={izin.ubahKontak}
             onSelesai={() => router.refresh()}
           />
           <ImportPengurusDialog open={importBuka} onOpenChange={setImportBuka} contohDepartemen={departemen[0]?.nama} onSelesai={() => router.refresh()} />

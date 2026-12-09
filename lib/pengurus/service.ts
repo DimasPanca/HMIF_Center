@@ -17,6 +17,7 @@
 import { Prisma } from '@prisma/client';
 
 import { lingkupKonteks, type Konteks } from '@/lib/auth/guard';
+import { can } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
 import type { TxKlien } from '@/lib/db/with-audit-context';
 import { bacaTabel, parseTabel, type HasilParse, type Masalah, type StatusBaris } from '@/lib/import/parse-tabel';
@@ -27,6 +28,8 @@ import {
   type DepartemenPilihan,
   type InputPengurus,
 } from '@/lib/pengurus/skema';
+import { simpanKontakDarurat } from '@/lib/pengurus/kontak-darurat';
+import { SkemaKontakDarurat, type KontakDarurat } from '@/lib/pengurus/skema-kontak';
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/pengurus/service.ts adalah modul server-only dan tidak boleh diimpor dari sisi klien.');
@@ -118,26 +121,48 @@ async function idAkun(tx: TxKlien, nim: string): Promise<string | null> {
   return u?.id ?? null;
 }
 
+/**
+ * Kontak darurat opsional di body form (`kontak_darurat`, ADR-079): `undefined` = tidak diubah,
+ * `null` atau kedua kolom kosong = dihapus. Diabaikan bila pemanggil tidak berhak menulisnya.
+ * Divalidasi SEBELUM baris pengurus ditulis supaya galat tidak meninggalkan simpanan setengah jadi.
+ */
+function kontakDariBody(konteks: Konteks, body: unknown): Hasil<KontakDarurat | null | undefined> {
+  const mentah = (body as { kontak_darurat?: unknown } | null)?.kontak_darurat;
+  if (mentah === undefined || !can(konteks.roles, 'pengurus.kontak.update')) return { ok: true, nilai: undefined };
+  const k = mentah as { nomor?: unknown; nomor_2?: unknown; nama_hubungan?: unknown } | null;
+  const kosong = (v: unknown) => typeof v !== 'string' || v.trim() === '';
+  if (k === null || (kosong(k.nomor) && kosong(k.nomor_2) && kosong(k.nama_hubungan))) return { ok: true, nilai: null };
+  const p = SkemaKontakDarurat.safeParse(k);
+  if (!p.success) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: p.error.issues[0]?.message ?? 'Kontak darurat tidak valid.' };
+  return { ok: true, nilai: p.data };
+}
+
 export async function buatPengurus(tx: TxKlien, konteks: Konteks, body: unknown): Promise<Hasil<{ id: string }>> {
   const p = SkemaPengurus.safeParse(body);
   if (!p.success) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: p.error.issues[0]?.message ?? 'Isian tidak valid.' };
+  const kontak = kontakDariBody(konteks, body);
+  if (!kontak.ok) return kontak;
   const ada = await tx.pengurus.findFirst({ where: { periode_id: konteks.periodeId, nim: p.data.nim }, select: { nama_lengkap: true } });
   if (ada) return { ok: false, kode: 'NIM_TERDAFTAR', pesan: `NIM ${p.data.nim} sudah terdaftar atas nama ${ada.nama_lengkap} di periode ini.` };
   const r = await tx.pengurus.create({
     data: { ...p.data, periode_id: konteks.periodeId, user_id: await idAkun(tx, p.data.nim) },
     select: { id: true },
   });
+  if (kontak.nilai) await simpanKontakDarurat(tx, r.id, kontak.nilai);
   return { ok: true, nilai: r };
 }
 
 export async function ubahPengurus(tx: TxKlien, konteks: Konteks, id: string, body: unknown): Promise<Hasil<{ id: string }>> {
   const p = SkemaPengurus.safeParse(body);
   if (!p.success) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: p.error.issues[0]?.message ?? 'Isian tidak valid.' };
+  const kontak = kontakDariBody(konteks, body);
+  if (!kontak.ok) return kontak;
   const lama = await tx.pengurus.findFirst({ where: { id, periode_id: konteks.periodeId }, select: { id: true } });
   if (!lama) return { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Pengurus tidak ditemukan.' };
   const kembar = await tx.pengurus.findFirst({ where: { periode_id: konteks.periodeId, nim: p.data.nim, NOT: { id } }, select: { nama_lengkap: true } });
   if (kembar) return { ok: false, kode: 'NIM_TERDAFTAR', pesan: `NIM ${p.data.nim} sudah dipakai ${kembar.nama_lengkap}.` };
   await tx.pengurus.update({ where: { id }, data: { ...p.data, user_id: await idAkun(tx, p.data.nim) } });
+  if (kontak.nilai !== undefined) await simpanKontakDarurat(tx, id, kontak.nilai);
   return { ok: true, nilai: { id } };
 }
 

@@ -106,8 +106,11 @@ async function main(): Promise<void> {
       // Supabase menggantungkan akses Data API pada grant ini; tanpa dikembalikan,
       // seluruh REST endpoint berhenti bekerja setelah reset.
       await sql.unsafe('GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role');
-      await sql.unsafe('GRANT ALL ON SCHEMA public TO postgres');
-      console.log('  Schema public dibuat ulang beserta grant Supabase.');
+      // Peran `postgres` hanya ada di Supabase; di Neon pemilik schema = pengguna koneksi (ADR-078).
+      await sql.unsafe(`DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN GRANT ALL ON SCHEMA public TO postgres; END IF;
+      END $$`);
+      console.log('  Schema public dibuat ulang beserta grant peran klien.');
       // Extension selamat dari reset karena berada di schema `extensions`,
       // bukan `public` (ADR-020). Sebelum keputusan itu, setiap reset menghapus
       // btree_gist dan pg_trgm sehingga database hasil reset tidak bisa dipakai

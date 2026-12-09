@@ -110,6 +110,8 @@ const MATRIKS: Record<string, Baris> = {
 
   notulensi:           { ADMIN:'CRUD', KETUA:'CRU',  WAKIL:'CRU',  SEKUM:'CRUD', BENDUM:'R',   KADEPT:'CRU*', ANGGOTA:'R*',  BPH:'R' },
   pengurus:            { ADMIN:'CRUD', KETUA:'R',    WAKIL:'R',    SEKUM:'CRUD', BENDUM:'R',   KADEPT:'R*',   ANGGOTA:'R*',  BPH:'R' },
+  // ADR-079: kontak darurat — data pribadi. Anggota hanya miliknya sendiri (diperiksa service, bukan matriks).
+  kontak_darurat:      { ADMIN:'RU',   KETUA:'R',    WAKIL:'R',    SEKUM:'RU',   BENDUM:'',    KADEPT:'R*',   ANGGOTA:'',    BPH:'' },
   // ADR-072: peminjaman ruangan hanya Sekretaris (Admin tetap sebagai pengelola sistem).
   ruangan:             { ADMIN:'CRUD', KETUA:'',     WAKIL:'',     SEKUM:'CRUD', BENDUM:'',    KADEPT:'',     ANGGOTA:'',    BPH:'' },
 
@@ -202,6 +204,8 @@ const AKSI = {
   'pengurus.create':          ['pengurus', 'C'],
   'pengurus.update':          ['pengurus', 'U'],
   'pengurus.delete':          ['pengurus', 'D'],
+  'pengurus.kontak.read':     ['kontak_darurat', 'R'],
+  'pengurus.kontak.update':   ['kontak_darurat', 'U'],
 
   'ruangan.read':             ['ruangan', 'R'],
   'ruangan.create':           ['ruangan', 'C'],

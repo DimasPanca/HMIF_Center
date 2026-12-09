@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { PengurusTable } from '@/components/pengurus/PengurusTable';
 import { konteksSaatIni } from '@/lib/auth/guard';
 import { can } from '@/lib/auth/permissions';
+import { bacaKontakDarurat, bisaBacaKontakOrangLain } from '@/lib/pengurus/kontak-darurat';
 import { daftarDepartemen, daftarPengurusLengkap } from '@/lib/pengurus/service';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,9 @@ export default async function DataPengurusPage({ searchParams }: PageProps) {
     status: status === 'nonaktif' || status === 'semua' ? status : undefined,
   } as const;
   const [baris, departemen] = await Promise.all([daftarPengurusLengkap(konteks, filter), daftarDepartemen()]);
+  // Kontak darurat (ADR-079): hanya baris yang boleh dibaca pengguna ini yang ikut terkirim ke peramban.
+  const kontak = await bacaKontakDarurat(konteks, baris.map((b) => b.id));
+  const tampilKontak = bisaBacaKontakOrangLain(konteks) || Object.keys(kontak).length > 0;
 
   return (
     <main className="min-h-dvh bg-app p-4 text-primary sm:p-6">
@@ -49,8 +53,10 @@ export default async function DataPengurusPage({ searchParams }: PageProps) {
           baris={baris}
           departemen={departemen}
           filter={filter}
+          kontak={tampilKontak ? kontak : null}
           izin={{
             tulis: can(konteks.roles, 'pengurus.create'),
+            ubahKontak: can(konteks.roles, 'pengurus.kontak.update'),
             hapus: can(konteks.roles, 'pengurus.delete'),
             buatSurat: can(konteks.roles, 'surat.create'),
           }}

@@ -53,6 +53,7 @@ import {
   periksaBatas,
 } from './rate-limit';
 import { hashSandi, verifikasiPalsu, verifikasiSandi } from './sandi';
+import { kataSandi } from './skema-pengguna';
 import {
   buatTokenSesi,
   hashTokenSesi,
@@ -165,17 +166,74 @@ export async function setelSandi(userId: string, sandi: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// GANTI PASSWORD (ADR-079) — pemilik akun, dengan password lama
+// ---------------------------------------------------------------------------
+
+export type KodeGagalGantiSandi = 'INPUT_TIDAK_VALID' | 'SANDI_LAMA_SALAH' | 'TERLALU_BANYAK_PERCOBAAN';
+export type HasilGantiSandi = { ok: true } | { ok: false; kode: KodeGagalGantiSandi; pesan: string; sisaDetik?: number };
+
+/**
+ * Mengganti password akun yang sedang masuk. Password lama wajib benar; salah tebak dihitung pembatas
+ * percobaan yang sama dengan login (kunci = email akun), supaya sesi yang tertinggal di komputer
+ * bersama tidak bisa dipakai menebak password lalu mengambil alih akun. Semua sesi lain berakhir;
+ * sesi perangkat ini diganti sesi baru.
+ */
+export async function gantiSandi(p: {
+  sesi: Sesi;
+  sandiLama: string;
+  sandiBaru: string;
+  ip: string | null;
+  userAgent: string | null;
+}): Promise<HasilGantiSandi> {
+  const cek = kataSandi.safeParse(p.sandiBaru);
+  if (!cek.success) return { ok: false, kode: 'INPUT_TIDAK_VALID', pesan: cek.error.issues[0]?.message ?? 'Password baru tidak valid.' };
+  if (p.sandiBaru.length > 128) return { ok: false, kode: 'INPUT_TIDAK_VALID', pesan: 'Password maksimal 128 karakter.' };
+  if (p.sandiBaru === p.sandiLama) return { ok: false, kode: 'INPUT_TIDAK_VALID', pesan: 'Password baru harus berbeda dari password lama.' };
+
+  const email = normalkanEmail(p.sesi.email);
+  const batas = await periksaBatas(email, p.ip);
+  if (batas.terkunci) {
+    return {
+      ok: false,
+      kode: 'TERLALU_BANYAK_PERCOBAAN',
+      pesan: `Terlalu banyak percobaan gagal. Coba lagi dalam ${kalimatTunggu(batas.sisaDetik)}.`,
+      sisaDetik: batas.sisaDetik,
+    };
+  }
+  const baris = await db.$queryRaw<{ password_hash: string }[]>`
+    SELECT password_hash FROM kredensial WHERE user_id = ${p.sesi.userId}::uuid
+  `;
+  const hash = baris[0]?.password_hash;
+  const v = hash ? await verifikasiSandi(p.sandiLama, hash) : null;
+  if (!v?.cocok) {
+    if (!hash) await verifikasiPalsu(p.sandiLama);
+    await catatAudit({ aksi: 'LOGIN_GAGAL', email, userId: p.sesi.userId, ip: p.ip, userAgent: p.userAgent, keterangan: 'password lama salah saat ganti password' });
+    return { ok: false, kode: 'SANDI_LAMA_SALAH', pesan: 'Password lama salah.' };
+  }
+
+  await setelSandi(p.sesi.userId, p.sandiBaru);
+  await mulaiSesi(p.sesi.userId, p.ip, p.userAgent);
+  await catatAudit({ aksi: 'GANTI_PASSWORD', email, userId: p.sesi.userId, ip: p.ip, userAgent: p.userAgent });
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
 // LOGIN
 // ---------------------------------------------------------------------------
 
-const PESAN_KREDENSIAL = 'Email atau password salah';
+const PESAN_KREDENSIAL = 'NIM/email atau password salah';
+
+/** NIM dipakai sebagai nama pengguna (ADR-079); selain pola ini, isian dianggap email. */
+const POLA_NIM_LOGIN = /^\d{6,20}$/;
 
 export async function login(p: ParamLogin): Promise<HasilLogin> {
+  // `email` berisi NIM ATAU email. Keduanya dinormalkan sama (trim + huruf kecil), dan kunci pembatas
+  // percobaan memakai nilai yang diketik, jadi menebak lewat NIM dan lewat email dibatasi terpisah.
   const email = normalkanEmail(p.email);
   const password = p.password ?? '';
 
   if (!email || !password) {
-    return { ok: false, kode: 'INPUT_TIDAK_VALID', pesan: 'Email dan password wajib diisi.' };
+    return { ok: false, kode: 'INPUT_TIDAK_VALID', pesan: 'NIM/email dan password wajib diisi.' };
   }
 
   // --- 1. Batas percobaan, sebelum password disentuh -----------------------
@@ -196,14 +254,23 @@ export async function login(p: ParamLogin): Promise<HasilLogin> {
   // --- 2. Kredensial -------------------------------------------------------
   // Email tidak terdaftar dan akun tanpa password (undangan belum diaktifkan) tetap menjalankan
   // verifikasi palsu, supaya lama prosesnya sama dengan "password salah" (PRD F-1.1).
-  const akun = await db.$queryRaw<
-    { id: string; nama_lengkap: string; is_active: boolean; password_hash: string | null }[]
-  >`
-    SELECT u.id::text, u.nama_lengkap, u.is_active, k.password_hash
-    FROM app_user u LEFT JOIN kredensial k ON k.user_id = u.id
-    WHERE lower(u.email) = ${email}
-    LIMIT 1
-  `;
+  type BarisAkun = { id: string; nama_lengkap: string; is_active: boolean; password_hash: string | null };
+  const akun = POLA_NIM_LOGIN.test(email)
+    ? // NIM tidak dijamin unik di app_user (akun nonaktif lama, akun teknis). Akun aktif didahulukan;
+      // bila tetap lebih dari satu kandidat, login ditolak alih-alih menebak akun mana yang dimaksud.
+      await db.$queryRaw<BarisAkun[]>`
+        SELECT u.id::text, u.nama_lengkap, u.is_active, k.password_hash
+        FROM app_user u LEFT JOIN kredensial k ON k.user_id = u.id
+        WHERE u.nim = ${email}
+        ORDER BY u.is_active DESC
+        LIMIT 2
+      `.then((r) => (r.length === 2 && r[0]?.is_active === r[1]?.is_active ? [] : r.slice(0, 1)))
+    : await db.$queryRaw<BarisAkun[]>`
+        SELECT u.id::text, u.nama_lengkap, u.is_active, k.password_hash
+        FROM app_user u LEFT JOIN kredensial k ON k.user_id = u.id
+        WHERE lower(u.email) = ${email}
+        LIMIT 1
+      `;
   const u = akun[0];
   const v = u?.password_hash ? await verifikasiSandi(password, u.password_hash) : null;
   if (!u || !v?.cocok) {
@@ -339,7 +406,7 @@ interface ParamAudit {
    * penyedia auth tercatat lengkap tanpa menghabiskan jatah percobaan
    * pengguna.
    */
-  aksi: 'LOGIN' | 'LOGIN_GAGAL' | 'LOGIN_TERTUNDA';
+  aksi: 'LOGIN' | 'LOGIN_GAGAL' | 'LOGIN_TERTUNDA' | 'GANTI_PASSWORD';
   email: string;
   userId: string | null;
   ip: string | null;

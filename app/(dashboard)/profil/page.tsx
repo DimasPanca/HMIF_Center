@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { POST as unggahTandaTangan } from '@/app/api/users/me/signature/route';
+import { GantiSandiCard } from '@/components/profil/GantiSandiCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -242,6 +243,8 @@ export default async function ProfilPage({ searchParams }: ProfilPageProps) {
               )}
             </CardContent>
           </Card>
+
+          <GantiSandiCard />
         </div>
       </section>
     </main>
