@@ -47,7 +47,7 @@ export async function jalankanDraf(
   let id: string | null = null;
   for (let i = 0; i < langkah.length; i++) {
     const l = langkah[i]!;
-    const sebagian = id ? { tautanSebagian: aksi.tautanHasil(id, rujukan) } : {};
+    const sebagian = id ? { tautanSebagian: aksi.tautanHasil(id, rujukan, p.data) } : {};
     try {
       const res = await fetcher(l.url.replace('{id}', encodeURIComponent(id ?? '')), {
         method: l.metode,
@@ -61,5 +61,5 @@ export async function jalankanDraf(
       return { ok: false, tahap: i, pesan: 'Koneksi terputus. Periksa internet lalu coba lagi.', ...sebagian };
     }
   }
-  return { ok: true, tautan: aksi.tautanHasil(id ?? '', rujukan) };
+  return { ok: true, tautan: aksi.tautanHasil(id ?? '', rujukan, p.data) };
 }

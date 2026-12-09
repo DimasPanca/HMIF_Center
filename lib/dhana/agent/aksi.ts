@@ -5,7 +5,11 @@ import { aksiForm } from '@/lib/dhana/agent/aksi/form';
 import { aksiGantt } from '@/lib/dhana/agent/aksi/gantt';
 import { aksiKanban } from '@/lib/dhana/agent/aksi/kanban';
 import { aksiKendala } from '@/lib/dhana/agent/aksi/kendala';
+import { aksiLomba } from '@/lib/dhana/agent/aksi/lomba';
+import { aksiNotulensi } from '@/lib/dhana/agent/aksi/notulensi';
 import { aksiProker } from '@/lib/dhana/agent/aksi/proker';
+import { aksiRuangan } from '@/lib/dhana/agent/aksi/ruangan';
+import { aksiSurat } from '@/lib/dhana/agent/aksi/surat';
 
 /**
  * Registri aksi Dhana agent (ADR-080). Aman di klien: hanya data + fungsi murni.
@@ -48,12 +52,17 @@ export interface AksiDhana {
   kode: KodeAksi;
   label: string;
   izin: NamaIzin;
+  /**
+   * Syarat tambahan selain izin peran, dari kode departemen pengguna (mis. lomba: INT/RND/MIKAT).
+   * Route tetap memeriksa hak sesungguhnya; ini hanya agar Dhana tidak menawarkan aksi mustahil.
+   */
+  syarat?: (kodeDept: readonly string[]) => boolean;
   /** Petunjuk untuk model: kapan aksi dipakai dan aturan isinya. */
   petunjuk: string;
   skemaAi: z.ZodType<Record<string, unknown>>;
   rujukan: RujukanAksi[];
   langkah(isi: Record<string, unknown>, rujukan: Record<string, string | null>): LangkahPanggil[];
-  tautanHasil(id: string, rujukan?: Record<string, string | null>): string;
+  tautanHasil(id: string, rujukan?: Record<string, string | null>, isi?: Record<string, unknown>): string;
 }
 
 export type OpsiRujukan = Partial<Record<JenisRujukan, { id: string; nama: string }[]>>;
@@ -64,11 +73,20 @@ export const REGISTRI: Partial<Record<KodeAksi, AksiDhana>> = {
   'kanban.buat': aksiKanban,
   'kendala.buat': aksiKendala,
   'gantt.task': aksiGantt,
+  'notulensi.buat': aksiNotulensi,
+  'lomba.buat': aksiLomba,
+  'surat.draf': aksiSurat,
+  'ruangan.booking': aksiRuangan,
 };
 
-/** Aksi yang boleh dipakai pemegang `roles`. */
-export function aksiUntuk(roles: readonly RoleCode[]): AksiDhana[] {
-  return Object.values(REGISTRI).filter((a): a is AksiDhana => !!a && can(roles, a.izin));
+/** Boleh-tidaknya pemegang `roles` (anggota departemen `kodeDept`) memakai `aksi`. */
+export function bolehAksi(aksi: AksiDhana, roles: readonly RoleCode[], kodeDept: readonly string[] = []): boolean {
+  return can(roles, aksi.izin) && (aksi.syarat ? aksi.syarat(kodeDept) : true);
+}
+
+/** Aksi yang boleh dipakai pemegang `roles` yang menjadi anggota departemen `kodeDept`. */
+export function aksiUntuk(roles: readonly RoleCode[], kodeDept: readonly string[] = []): AksiDhana[] {
+  return Object.values(REGISTRI).filter((a): a is AksiDhana => !!a && bolehAksi(a, roles, kodeDept));
 }
 
 const normal = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();

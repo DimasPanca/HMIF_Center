@@ -60,7 +60,7 @@ test.beforeAll(async ({ browser }) => {
   // Kompilasi pertama /login di dev server bisa melewati batas hook bawaan 30 detik.
   test.setTimeout(180_000);
   const akun = test.info().project.name === 'mobile' ? AKUN.wakil : AKUN.sekum;
-  sql = postgres(bacaKoneksi(), { ssl: 'require', max: 1, onnotice: () => {} });
+  sql = postgres(bacaKoneksi(), { ssl: 'require', max: 1, idle_timeout: 20, onnotice: () => {} });
   const [u] = await sql<{ id: string }[]>`SELECT id::text FROM app_user WHERE email = ${akun.email}`;
   userId = u!.id;
   page = await (await browser.newContext()).newPage();
@@ -69,6 +69,8 @@ test.beforeAll(async ({ browser }) => {
   await page.getByLabel(/password|kata sandi/i).fill(PASSWORD_UJI);
   await page.getByRole('button', { name: /masuk|login/i }).click();
   await page.waitForURL((x) => !x.pathname.startsWith('/login'), { timeout: 60_000 });
+  // Pemanasan: kompilasi dingin route Dhana di server dev bisa melewati batas tunggu tes pertama.
+  await page.request.post('/api/dhana', { data: { pesan: [{ peran: 'pengguna', teks: 'halo' }] }, timeout: 120_000 });
 });
 
 test.afterAll(async () => {
@@ -200,4 +202,93 @@ test.describe('aksi proker, kanban, kendala, gantt (Kadept)', () => {
       expect(r!.n).toBe(jenis === 'gantt' ? 2 : 1);
     });
   }
+});
+
+/** Masuk dengan akun fixture di konteks baru lalu buka panel Dhana. */
+async function masukDhana(browser: import('@playwright/test').Browser, email: string): Promise<Page> {
+  const p = await (await browser.newContext()).newPage();
+  await p.goto('/login', { waitUntil: 'load' });
+  await p.getByLabel(/email/i).fill(email);
+  await p.getByLabel(/password|kata sandi/i).fill(PASSWORD_UJI);
+  await p.getByRole('button', { name: /masuk|login/i }).click();
+  await p.waitForURL((x) => !x.pathname.startsWith('/login'), { timeout: 60_000 });
+  await p.getByTestId('dhana-buka').click();
+  return p;
+}
+
+/** Kirim pesan, (opsional) pilih rujukan pertama, konfirmasi, tunggu hasil. */
+async function drafDanKonfirmasi(p: Page, pesan: string, cek: string, rujukan?: string) {
+  await p.getByTestId('dhana-input').fill(pesan);
+  await p.getByTestId('dhana-kirim').click();
+  const draf = p.getByTestId('dhana-kartu-draf').last();
+  await expect(draf).toContainText(cek, { timeout: 60_000 });
+  if (rujukan) await draf.getByTestId(`dhana-draf-rujukan-${rujukan}`).selectOption({ index: 1 });
+  await draf.getByTestId('dhana-draf-konfirmasi').click();
+  await expect(draf.getByTestId('dhana-draf-hasil')).toBeVisible({ timeout: 60_000 });
+}
+
+/** Task 7: notulensi, draf surat, booking ruangan (Sekum) dan info lomba (pengurus INT/RnD/MIKAT). */
+test.describe('aksi notulensi, surat, ruangan, lomba', () => {
+  let sp: Page;
+  let ruanganBaru: string | null = null;
+  const tag = `DHS${Date.now().toString().slice(-6)}`;
+
+  test.beforeAll(async ({ browser }) => {
+    test.skip(process.env.DHANA_PENYEDIA !== 'palsu' || test.info().project.name === 'mobile', 'Butuh penyedia palsu; desktop saja.');
+    test.setTimeout(180_000);
+    const [r] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM ruangan WHERE is_active`;
+    if (!r!.n) {
+      const [b] = await sql<{ id: string }[]>`INSERT INTO ruangan (nama) VALUES (${`${tag} Ruang Uji`}) RETURNING id::text`;
+      ruanganBaru = b!.id;
+    }
+    sp = await masukDhana(browser, AKUN.sekum.email);
+  });
+
+  test.afterAll(async () => {
+    if (!sql) return;
+    await sql`DELETE FROM booking_ruangan WHERE kegiatan LIKE ${`${tag}%`}`;
+    await sql`DELETE FROM notulensi WHERE judul LIKE ${`${tag}%`}`;
+    await sql`DELETE FROM surat WHERE perihal LIKE ${`${tag}%`} AND status = 'DRAFT'`;
+    await sql`DELETE FROM lomba WHERE nama LIKE ${`${tag}%`}`;
+    if (ruanganBaru) await sql`DELETE FROM ruangan WHERE id = ${ruanganBaru}::uuid`;
+  });
+
+  test('notulensi tersimpan tanpa kehadiran, isi jadi dua paragraf', async () => {
+    const judul = `${tag} rapat`;
+    await drafDanKonfirmasi(sp, `draf notulensi ${judul}`, judul);
+    const [n] = await sql<{ par: number; keputusan: string[] }[]>`
+      SELECT jsonb_array_length(konten->'content')::int AS par, keputusan FROM notulensi WHERE judul = ${judul}`;
+    expect(n).toMatchObject({ par: 2, keputusan: ['Acara tanggal 20 Maret'] });
+  });
+
+  test('draf surat PENGAJUAN tersimpan sebagai DRAFT', async () => {
+    const judul = `${tag} permohonan`;
+    await drafDanKonfirmasi(sp, `draf surat ${judul}`, judul);
+    const [s] = await sql<{ status: string }[]>`SELECT status::text FROM surat WHERE perihal = ${judul}`;
+    expect(s?.status).toBe('DRAFT');
+    await expect(sp.getByTestId('dhana-draf-hasil').last().getByRole('link')).toHaveAttribute('href', /\/surat\/baru\?id=/);
+  });
+
+  test('booking ruangan tersimpan dengan ruangan pilihan', async () => {
+    const judul = `${tag} rapat besar`;
+    await drafDanKonfirmasi(sp, `draf ruangan ${judul}`, judul, 'ruangan_id');
+    const [b] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM booking_ruangan WHERE kegiatan = ${judul}`;
+    expect(b!.n).toBe(1);
+  });
+
+  test('info lomba oleh pengurus INT/RnD/MIKAT', async ({ browser }) => {
+    const kandidat = [AKUN.kadept.email, AKUN.anggota.email];
+    const baris = await sql<{ email: string; kode: string }[]>`
+      SELECT u.email, d.kode FROM app_user u JOIN user_role ur ON ur.user_id = u.id JOIN departemen d ON d.id = ur.departemen_id
+      JOIN periode p ON p.id = ur.periode_id AND p.status = 'AKTIF'
+      WHERE u.email = ANY(${kandidat}) AND d.kode IN ('INT', 'RND', 'MIKAT') LIMIT 1`;
+    test.skip(baris.length === 0, 'Tidak ada akun uji di departemen INT/RnD/MIKAT.');
+    const { email, kode } = baris[0]!;
+    const jenis = kode === 'MIKAT' ? 'NON_AKADEMIK' : 'AKADEMIK';
+    const lp = await masukDhana(browser, email);
+    const nama = `${tag} lomba`;
+    await drafDanKonfirmasi(lp, `draf lomba ${jenis} ${nama}`, nama);
+    const [l] = await sql<{ jenis: string }[]>`SELECT jenis FROM lomba WHERE nama = ${nama}`;
+    expect(l?.jenis).toBe(jenis);
+  });
 });

@@ -43,13 +43,29 @@ const formStudiBanding = {
 
 /** "draf <aksi> <judul>" → draf aksi itu dengan judul dari pesan (rujukan dibiarkan kosong). */
 function drafAksi(teks: string): string | null {
-  const m = /draf (kanban|kendala|proker|gantt)\s*(.*)$/i.exec(teks.trim());
+  const m = /draf (kanban|kendala|proker|gantt|notulensi|surat|ruangan|lomba)\s*(.*)$/i.exec(teks.trim());
   if (!m) return null;
   const judul = m[2]!.trim() || `Uji ${m[1]}`;
   const isi: Record<string, Record<string, unknown>> = {
     kanban: { aksi: 'kanban.buat', isi: { judul, deskripsi: 'Dibuat lewat Dhana.', prioritas: 'TINGGI', deadline: '2028-01-10' } },
     kendala: { aksi: 'kendala.buat', isi: { judul, deskripsi: 'Sponsor belum membalas dua minggu.', prioritas: 'SEDANG' } },
     proker: { aksi: 'proker.buat', isi: { kategori: 'RESPONSIF', nama: judul, tujuan: 'Uji Dhana', tanggal_hari_h_mulai: '2028-05-10', tanggal_hari_h_selesai: '2028-05-10' } },
+    notulensi: {
+      aksi: 'notulensi.buat',
+      isi: { judul, tanggal: '2028-02-01', waktu_mulai: '19:00', waktu_selesai: '21:00', ringkasan: 'Membahas rundown.\n\nMembahas konsumsi.', keputusan: ['Acara tanggal 20 Maret'], action_items: [{ tugas: 'Survei tempat' }] },
+    },
+    surat: { aksi: 'surat.draf', isi: { jenis: 'PENGAJUAN', perihal: judul, tujuan_nama: 'Dekan Fakultas Teknik', isi_surat: 'Paragraf pertama.\n\nParagraf kedua.' } },
+    ruangan: { aksi: 'ruangan.booking', isi: { kegiatan: judul, tanggal: '2028-02-02', waktu_mulai: '13:00', waktu_selesai: '15:00', jumlah_peserta: 30 } },
+    lomba: {
+      aksi: 'lomba.buat',
+      // "draf lomba NON_AKADEMIK <judul>" memilih jenis non-akademik.
+      isi: {
+        jenis: /^NON_AKADEMIK\b/.test(judul) ? 'NON_AKADEMIK' : 'AKADEMIK',
+        nama: judul.replace(/^(NON_)?AKADEMIK\s*/, ''),
+        penyelenggara: 'Penyelenggara Uji',
+        tautan: 'https://contoh.test/lomba',
+      },
+    },
     gantt: {
       aksi: 'gantt.task',
       isi: {

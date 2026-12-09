@@ -11,6 +11,7 @@
  */
 
 import { konteksSaatIni } from '@/lib/auth/guard';
+import { db } from '@/lib/db/client';
 import { aksiUntuk, type JenisRujukan } from '@/lib/dhana/agent/aksi';
 import { uraiAmplop } from '@/lib/dhana/agent/amplop';
 import { muatRujukan } from '@/lib/dhana/agent/rujukan';
@@ -56,7 +57,11 @@ export async function POST(request: Request) {
   if (!batas.ok) return respons429(batas, 'Kamu sudah bertanya cukup banyak dalam satu jam. Coba lagi sebentar lagi, ya.');
 
   // Rujukan hanya untuk jenis yang dipakai aksi milik pengguna ini.
-  const aksi = aksiUntuk(konteks.roles);
+  // Kode departemen pengguna: syarat aksi berbasis keanggotaan (mis. lomba INT/RND/MIKAT).
+  const kodeDept = konteks.departemenIds.length
+    ? (await db.departemen.findMany({ where: { id: { in: konteks.departemenIds } }, select: { kode: true } })).map((d) => d.kode)
+    : [];
+  const aksi = aksiUntuk(konteks.roles, kodeDept);
   const jenisRujukan = [...new Set(aksi.flatMap((a) => a.rujukan.map((r) => r.jenis)))] as JenisRujukan[];
   const [indeks, aturan, alur, opsiRujukan] = await Promise.all([muatIndeks(), muatPengetahuan(), muatAlur(), muatRujukan(konteks, jenisRujukan)]);
   const pilihan = pilihKonteks(indeks, parse.data.pesan, aturan, alur);
@@ -80,7 +85,7 @@ export async function POST(request: Request) {
     if (a.jenis === 'jawaban') return { ok: true, data: { jenis: 'jawaban', jawaban: tanpaEmDash(a.teks), sumber, penyedia } };
     if (a.jenis === 'pertanyaan')
       return { ok: true, data: { jenis: 'pertanyaan', pengantar: tanpaEmDash(a.pengantar), butir: a.butir, sumber, penyedia } };
-    const d = susunDraf(a, konteks.roles, opsiRujukan);
+    const d = susunDraf(a, konteks.roles, opsiRujukan, kodeDept);
     if (d.ok) return { ok: true, data: { jenis: 'draf', draf: d.draf, sumber, penyedia } };
     if (d.terlarang) return { ok: true, data: { jenis: 'jawaban', jawaban: tanpaEmDash(TERLARANG + teksAlur(pilihan)), sumber, penyedia } };
     return { ok: false, galat: d.galat };

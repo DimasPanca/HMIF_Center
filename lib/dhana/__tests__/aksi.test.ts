@@ -151,3 +151,82 @@ describe('aksi proker, kanban, kendala, gantt (ADR-080)', () => {
     expect(aksiUntuk(['BPH'])).toEqual([]);
   });
 });
+
+describe('aksi notulensi, lomba, surat, ruangan (ADR-080)', () => {
+  const D = 'aaaaaaaa-0000-4000-8000-0000000000d1';
+  const R = 'aaaaaaaa-0000-4000-8000-0000000000e1';
+
+  it('notulensi.buat: body lolos SkemaBuatNotulensi; tanpa kehadiran/orang; konten ProseMirror', async () => {
+    const { SkemaBuatNotulensi } = await import('@/lib/notulensi/skema');
+    const a = REGISTRI['notulensi.buat']!;
+    const isi = a.skemaAi.parse({
+      judul: 'Rapat koordinasi Makrab',
+      tanggal: '2027-02-01',
+      waktu_mulai: '19:00',
+      waktu_selesai: '21:00',
+      tempat: 'Sekre HMIF',
+      ringkasan: 'Membahas rundown.\n\nMembahas konsumsi.',
+      keputusan: ['Makrab tanggal 20 Maret'],
+      action_items: [{ tugas: 'Survei villa', deadline: '2027-02-10' }],
+      pemimpin_id: 'Budi',
+      kehadiran: [{ user_id: 'x', status: 'HADIR' }],
+    });
+    expect('pemimpin_id' in isi || 'kehadiran' in isi).toBe(false);
+    const body = a.langkah(isi, { departemen_id: D })[0]!.body as Record<string, unknown>;
+    const p = SkemaBuatNotulensi.safeParse(body);
+    expect(p.success).toBe(true);
+    expect(body).toMatchObject({ departemen_id: D, kehadiran: [], pemimpin_id: null, notulis_id: null });
+    expect((body.konten as { type: string; content: unknown[] }).content).toHaveLength(2);
+    expect((body.action_items as { pic_id: unknown }[])[0]!.pic_id).toBeNull();
+    expect(a.tautanHasil('N1')).toBe('/sekretariat/notulensi/N1');
+  });
+
+  it('lomba.buat: body lolos SkemaLomba', async () => {
+    const { SkemaLomba } = await import('@/lib/departemen/lomba');
+    const a = REGISTRI['lomba.buat']!;
+    const isi = a.skemaAi.parse({ jenis: 'AKADEMIK', nama: 'Gemastik 2027', penyelenggara: 'Puspresnas', tenggat: '2027-06-30', tautan: 'https://gemastik.kemdikbud.go.id' });
+    expect(SkemaLomba.safeParse(a.langkah(isi, {})[0]!.body).success).toBe(true);
+  });
+
+  it('surat.draf: body lolos SkemaDraftSurat; isi jadi HTML aman; jenis sensitif ditolak', async () => {
+    const { SkemaDraftSurat } = await import('@/lib/surat/field-schemas');
+    const a = REGISTRI['surat.draf']!;
+    const isi = a.skemaAi.parse({ jenis: 'PENGAJUAN', perihal: 'Permohonan dana', tujuan_nama: 'Dekan FT', isi_surat: 'Paragraf <satu>.\n\nParagraf dua.' });
+    const body = a.langkah(isi, {})[0]!.body as Record<string, unknown>;
+    expect(SkemaDraftSurat.safeParse(body).success).toBe(true);
+    expect(body.isi_surat).toBe('<p>Paragraf &lt;satu&gt;.</p><p>Paragraf dua.</p>');
+    expect(a.skemaAi.safeParse({ ...isi, jenis: 'KETERANGAN_AKTIF' }).success).toBe(false);
+    expect(a.skemaAi.safeParse({ ...isi, jenis: 'PERINGATAN' }).success).toBe(false);
+    expect(a.tautanHasil('S1')).toBe('/surat/baru?id=S1');
+  });
+
+  it('ruangan.booking: body lolos SkemaBooking dengan ruangan dari rujukan', async () => {
+    const { SkemaBooking } = await import('@/lib/ruangan/skema');
+    const a = REGISTRI['ruangan.booking']!;
+    const isi = a.skemaAi.parse({ kegiatan: 'Rapat besar', tanggal: '2027-02-02', waktu_mulai: '13:00', waktu_selesai: '15:00', jumlah_peserta: 40 });
+    expect(SkemaBooking.safeParse(a.langkah(isi, { ruangan_id: R })[0]!.body).success).toBe(true);
+    expect(a.rujukan).toEqual([{ medan: 'ruangan_id', jenis: 'ruangan', wajib: true }]);
+  });
+
+  it('hak: ANGGOTA tanpa surat/ruangan; SEKUM punya keduanya; lomba hanya untuk pengurus departemen', () => {
+    const anggota = aksiUntuk(['ANGGOTA']).map((a) => a.kode);
+    expect(anggota).not.toContain('surat.draf');
+    expect(anggota).not.toContain('ruangan.booking');
+    expect(anggota).not.toContain('lomba.buat');
+    expect(aksiUntuk(['ANGGOTA'], ['MIKAT']).map((a) => a.kode)).toContain('lomba.buat');
+    expect(aksiUntuk(['KADEPT'], ['INT']).map((a) => a.kode)).toContain('lomba.buat');
+    expect(aksiUntuk(['ANGGOTA'], ['KOMINFO']).map((a) => a.kode)).not.toContain('lomba.buat');
+    const sekum = aksiUntuk(['SEKUM']).map((a) => a.kode);
+    expect(sekum).toEqual(expect.arrayContaining(['surat.draf', 'ruangan.booking', 'notulensi.buat']));
+    expect(sekum).not.toContain('lomba.buat');
+    expect(aksiUntuk(['BPH'])).toEqual([]);
+  });
+});
+
+describe('tautan hasil lomba mengikuti jenis', () => {
+  it('AKADEMIK → Internal, NON_AKADEMIK → Minat Bakat', () => {
+    const a = REGISTRI['lomba.buat']!;
+    expect(a.tautanHasil('L1', {}, { jenis: 'AKADEMIK' })).toBe('/ruang/internal?tab=lomba');
+    expect(a.tautanHasil('L1', {}, { jenis: 'NON_AKADEMIK' })).toBe('/ruang/minat-bakat?tab=lomba');
+  });
+});
