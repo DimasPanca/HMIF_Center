@@ -181,7 +181,8 @@ describe('aksi notulensi, lomba, surat, ruangan (ADR-080)', () => {
     expect(a.tautanHasil('N1')).toBe('/sekretariat/notulensi/N1');
   });
 
-  it('lomba.buat: body lolos SkemaLomba', async () => {
+  // Modul server lomba memuat ExcelJS + klien DB; impor dingin bisa lewat dari batas bawaan 15 detik.
+  it('lomba.buat: body lolos SkemaLomba', { timeout: 60_000 }, async () => {
     const { SkemaLomba } = await import('@/lib/departemen/lomba');
     const a = REGISTRI['lomba.buat']!;
     const isi = a.skemaAi.parse({ jenis: 'AKADEMIK', nama: 'Gemastik 2027', penyelenggara: 'Puspresnas', tenggat: '2027-06-30', tautan: 'https://gemastik.kemdikbud.go.id' });
