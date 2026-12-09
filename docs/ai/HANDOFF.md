@@ -26,6 +26,31 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
+- **2026-12-09, Dhana agent (ADR-080):** Dhana sekarang menjawab rinci per alur dan bisa membuat
+  draf lewat chat. Alurnya: kartu pertanyaan → kartu draf → **Konfirmasi**, lalu browser memanggil route
+  fitur yang sudah ada.
+  - Aksi yang tersedia:
+    - form
+    - proker DRAFT
+    - kanban
+    - kendala
+    - Gantt
+    - notulensi
+    - lomba
+    - draf surat
+    - booking ruangan
+  - Menambah aksi: satu berkas di `lib/dhana/agent/aksi/`, entri `REGISTRI`, dan tes "body lolos skema
+    route".
+  - Uji e2e dengan penyedia palsu (mati di produksi):
+    `DHANA_PENYEDIA=palsu npm run uji -- npm run test:e2e -- dhana-agent`.
+    - Jangan isi `DHANA_PENYEDIA` di Vercel.
+    - Lomba belum teruji e2e karena `hmif_uji` tidak punya akun uji INT/RnD/MIKAT.
+  - Pemilik masih harus membuat kunci Cloudflare Workers AI (opsional: SambaNova, NVIDIA) lalu
+    mengisinya di env Vercel. Nama variabelnya ada di `docs/ai/ENV_SETUP.md`.
+  - Ditunda: fitur info lomba hybrid (IG).
+  - Mobile `bantuan` Guide e2e gagal karena tombol menu sidebar tertutup tombol akun. Kegagalan ini
+    sudah ada sebelumnya dan tidak terkait Dhana.
+
 - **2026-12-09, akun pengurus nyata (ADR-079)** — login NIM/email, ganti password di Profil, kontak darurat
   (migrasi 066, tabel `pengurus_kontak_darurat`, akses terbatas), impor Excel `scripts/impor-pengurus.ts`.
   - Sudah: kode + tes (verify hijau, db:test 47/47 di `hmif_uji`), impor 89 orang di `hmif_uji` lalu cek

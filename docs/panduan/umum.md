@@ -185,8 +185,46 @@ kekayaan yang dapat dibagikan kepada seluruh mahasiswa.**
   AD, ART, GBHO, dan GBHK BEM FT; serta Peraturan Fakultas DPM FT (susunan dan kedudukan ormawa,
   mekanisme keuangan, pemilu raya, pola umum kaderisasi). Untuk aturan, Dhana menyebut dokumen dan
   pasalnya.
-- Dhana **tidak** melihat data Anda (tugas, nota, surat)
-  dan tidak dapat mengubah apa pun.
+- Tanyakan "cara …" (mis. "ajarin saya bikin proker step by step") untuk mendapat penjelasan
+  langkah demi langkah: menu yang dibuka, isian, status, dan siapa yang menyetujui.
+- Dhana **tidak** melihat data Anda (tugas, nota, surat). Dhana hanya mengenal nama departemen,
+  proker, kepanitiaan, ruangan, dan chart Gantt yang memang boleh Anda lihat.
+
+### Minta Dhana membuatkan draf
+
+Dhana bisa membuatkan draf sesuai hak Anda, misalnya: "buatkan form pendaftaran studi banding",
+"tambah kartu kanban desain poster deadline 10 Januari", atau "booking ruang rapat Jumat jam 13.00".
+
+1. Kalau permintaan kurang jelas, Dhana menampilkan **kartu pertanyaan** berisi pilihan. Jawab, atau
+   tekan **Lewati** supaya Dhana memakai perkiraan terbaiknya.
+2. Dhana menampilkan **kartu draf**. Periksa dan ubah isiannya, lalu pilih rujukan seperti departemen
+   atau ruangan.
+3. Tekan **Konfirmasi**. Data baru dibuat saat itu juga, lewat jalur yang sama dengan pengisian
+   manual. Tekan **Batal** kalau tidak jadi. Setelah berhasil, buka tautan **Buka hasilnya**.
+
+Yang bisa dibuatkan:
+
+- Form (sebagai draf).
+- Proker (sebagai DRAFT; tetap harus Anda ajukan dan disetujui Ketua/Wakil).
+- Kartu Kanban.
+- Kendala.
+- Timeline Gantt departemen.
+- Notulensi rapat.
+- Info lomba (pengurus Internal/RnD/Minat Bakat).
+- Draf surat dan booking ruangan (Sekum).
+
+Nama orang, seperti penanggung jawab, PIC, dan peserta, selalu Anda isi sendiri. Di log aktivitas,
+perubahan lewat Dhana bertanda **(via Dhana)**.
+
+Dhana **tidak** membuat atau mengubah hal sensitif:
+
+- RAB, LPJ, nota/keuangan, TOR, dan proposal dana.
+- Akun dan peran.
+- Aspirasi dan data mahasiswa.
+- Surat keterangan aktif, peringatan, keputusan, dan piagam.
+
+Dhana juga tidak pernah menyetujui, menolak, menerbitkan, atau menghapus apa pun. Untuk semua itu,
+Dhana menjelaskan langkahnya supaya Anda mengerjakannya sendiri.
 - Percakapan tidak disimpan; menutup panel atau memuat ulang halaman memulai percakapan baru.
 - Ada batas jumlah pertanyaan per jam supaya layanan tetap adil untuk semua.
 - Jawaban AI bisa keliru. Untuk keputusan penting, cek kembali di Guide atau tanyakan ke pengurus
