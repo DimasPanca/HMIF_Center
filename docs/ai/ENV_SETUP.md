@@ -71,7 +71,11 @@ Bucket tidak pernah dibuka publik langsung; rute aplikasi menolak key di luar pr
 | `GEMINI_API_KEY` | Google AI Studio → API key | **RAHASIA.** Untuk Dhana (ADR-060); server saja, tanpa awalan `NEXT_PUBLIC_`. Kosong = Dhana menjawab "belum dikonfigurasi". |
 | `GEMINI_MODEL` | — | Opsional, bawaan `gemini-2.5-flash`. |
 | `GROQ_API_KEY` | console.groq.com → API Keys (`gsk_…`) | **RAHASIA.** Cadangan pertama Dhana bila Gemini gagal (ADR-063). Model: `GROQ_MODEL`, bawaan `openai/gpt-oss-120b`. |
-| `OPENROUTER_API_KEY` | openrouter.ai → Keys (`sk-or-…`) | **RAHASIA.** Cadangan kedua Dhana. Model: `OPENROUTER_MODEL`, bawaan `openai/gpt-4o-mini` (memakai saldo OpenRouter). |
+| `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | dash.cloudflare.com → AI → Workers AI → *Use REST API* (token izin Workers AI) dan account id | **RAHASIA.** Cadangan kedua Dhana (ADR-080), 10.000 neuron/hari gratis. Keduanya wajib. Model: `CLOUDFLARE_MODEL`, bawaan `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. |
+| `SAMBANOVA_API_KEY` | cloud.sambanova.ai → API Keys | **RAHASIA.** Cadangan ketiga (ADR-080). Model: `SAMBANOVA_MODEL`, bawaan `Meta-Llama-3.3-70B-Instruct`. |
+| `OPENROUTER_API_KEY` | openrouter.ai → Keys (`sk-or-…`) | **RAHASIA.** Cadangan keempat Dhana. Model: `OPENROUTER_MODEL`, bawaan `openai/gpt-4o-mini` (memakai saldo OpenRouter). |
+| `NVIDIA_API_KEY` | build.nvidia.com → Get API Key (`nvapi-…`) | **RAHASIA.** Cadangan terakhir (ADR-080), kredit uji terbatas. Model: `NVIDIA_MODEL`, bawaan `meta/llama-3.3-70b-instruct`. |
+| `DHANA_PENYEDIA` | — | Hanya uji lokal/e2e: `palsu` memakai penyedia palsu deterministik. Diabaikan di produksi; **jangan** diisi di Vercel. |
 
 ### 1.4 Extension database
 
