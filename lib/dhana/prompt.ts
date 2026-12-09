@@ -6,6 +6,7 @@
 import { z } from 'zod';
 
 import { cari, kataKunci, normalisasi, varian, type BagianGuide } from '@/lib/guide/cari';
+import type { AksiDhana, JenisRujukan } from '@/lib/dhana/agent/aksi';
 
 export const MAKS_PESAN = 16;
 export const MAKS_KARAKTER = 1500;
@@ -181,4 +182,54 @@ Nama pengguna: ${namaPengguna}.
 
 KONTEKS:
 ${isi || '(tidak ada potongan yang cocok)'}`);
+}
+
+/**
+ * Instruksi Dhana agent (ADR-080): instruksi menjawab biasa + aturan amplop JSON + daftar aksi yang
+ * boleh dipakai pengguna ini (dengan JSON Schema isinya) + NAMA rujukan (tanpa id).
+ */
+export function instruksiAgent(
+  konteks: BagianGuide[],
+  namaPengguna: string,
+  aksi: AksiDhana[],
+  rujukan: Partial<Record<JenisRujukan, { nama: string }[]>>,
+): string {
+  const dasar = instruksiSistem(konteks, namaPengguna).replace(
+    '- Kamu tidak dapat melihat data pengguna dan tidak dapat mengubah apa pun di sistem.',
+    '- Kamu tidak dapat melihat data pengguna dan tidak pernah mengubah apa pun sendiri: kamu hanya MENYUSUN DRAF, lalu pengguna yang memeriksa dan menekan konfirmasi.',
+  );
+  const daftarAksi = aksi.length
+    ? aksi
+        .map((a) => {
+          const r = a.rujukan.length
+            ? `\nRujukan (isi di "rujukan" dengan NAMA persis dari daftar): ${a.rujukan.map((x) => `${x.medan} (${x.jenis}${x.wajib ? ', wajib' : ''})`).join(', ')}`
+            : '';
+          return `#### ${a.kode} - ${a.label}\n${a.petunjuk}${r}\nSkema "isi":\n${JSON.stringify(z.toJSONSchema(a.skemaAi))}`;
+        })
+        .join('\n\n')
+    : '(pengguna ini tidak punya aksi yang bisa dibuatkan)';
+  const daftarRujukan = Object.entries(rujukan)
+    .filter(([, v]) => v && v.length)
+    .map(([k, v]) => `- ${k}: ${v!.map((x) => x.nama).join('; ')}`)
+    .join('\n');
+
+  return tanpaEmDash(`${dasar}
+
+MODE AGENT. Balas SELALU dengan SATU objek JSON (tanpa teks lain, tanpa pagar kode), salah satu dari:
+1. {"jenis":"jawaban","teks":"..."} untuk menjawab pertanyaan atau menjelaskan. Isi "teks" mengikuti semua aturan menjawab di atas.
+2. {"jenis":"pertanyaan","pengantar":"...","butir":[{"id":"...","tanya":"...","tipe":"satu|banyak|teks","opsi":["..."],"boleh_lainnya":true}]} bila pengguna minta DIBUATKAN sesuatu tetapi isian wajib tidak bisa disimpulkan dari pesannya. Maksimal 4 butir, singkat dan spesifik; beri opsi yang masuk akal bila bisa. Jangan bertanya hal yang sudah jelas.
+3. {"jenis":"draf","aksi":"<kode aksi>","ringkasan":"...","isi":{...},"rujukan":{"<medan>":"<nama dari daftar>"}} bila informasinya sudah cukup. "isi" WAJIB sesuai skema aksi. Buat selengkap dan serapi mungkin (pertanyaan form yang relevan, deskripsi yang jelas). "ringkasan" menjelaskan apa yang akan dibuat dalam 1-2 kalimat.
+
+Aturan agent:
+- Hanya buat draf untuk aksi di daftar di bawah. Fitur sensitif (RAB, LPJ, nota, TOR, proposal, keuangan, akun, data pengurus, periode, backup, audit) dan aksi lain yang tidak ada di daftar TIDAK BOLEH dibuatkan: balas jenis "jawaban" yang menjelaskan bahwa itu harus dikerjakan sendiri beserta langkahnya.
+- Jangan pernah menulis nama orang di "isi" (penanggung jawab, PIC, peserta); pengguna memilihnya sendiri di aplikasi.
+- Jangan mengarang id. Untuk rujukan, tulis NAMA persis dari daftar rujukan; bila tidak ada yang cocok, kosongkan (null).
+- Bila pengguna sedang menjawab pertanyaanmu (pesan diawali "Jawaban:"), langsung susun draf kecuali masih ada isian wajib yang kosong.
+- Bila pengguna minta perubahan pada draf sebelumnya, kirim draf baru yang utuh.
+
+AKSI YANG BOLEH:
+${daftarAksi}
+
+DAFTAR RUJUKAN MILIK PENGGUNA:
+${daftarRujukan || '(kosong)'}`);
 }
