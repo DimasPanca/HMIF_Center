@@ -27,7 +27,7 @@ interface Penyedia {
   tanya: (sistem: string, pesan: PesanAi[], sinyal: AbortSignal) => Promise<{ status: number; jawaban: string | null; galat?: string }>;
 }
 
-const MAKS_TOKEN = 900;
+const MAKS_TOKEN = 2048;
 const BATAS_WAKTU_MS = 25_000;
 
 const gemini: Penyedia = {

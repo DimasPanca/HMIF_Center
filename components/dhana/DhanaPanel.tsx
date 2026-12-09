@@ -145,7 +145,7 @@ export function DhanaPanel({ buka, onTutup, sidebarDilipat }: { buka: boolean; o
                 {p.sumber?.length ? (
                   <ul className="flex flex-wrap gap-1.5">
                     {p.sumber.map((s) =>
-                      s.dokId.startsWith('aturan-') ? (
+                      s.dokId.startsWith('aturan-') || s.dokId.startsWith('alur-') ? (
                         // Pasal aturan organisasi: bukan halaman Guide, cukup disebut sumbernya.
                         <li key={`${s.dokId}-${s.id}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-subtle px-2.5 py-1 text-[12px] text-secondary">
                           <Scale className="size-3 shrink-0" aria-hidden="true" />

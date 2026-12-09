@@ -72,3 +72,6 @@ desktop.ini
 # Berkas kerja skill design-taste-frontend (arah, tangkapan layar inspeksi)
 .taste-skill/
 .playwright-cli/
+
+# Ruang kerja eksekusi rencana (superpowers)
+.superpowers/

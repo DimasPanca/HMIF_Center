@@ -6,7 +6,7 @@
  */
 
 import { konteksSaatIni } from '@/lib/auth/guard';
-import { muatPengetahuan } from '@/lib/dhana/pengetahuan';
+import { muatAlur, muatPengetahuan } from '@/lib/dhana/pengetahuan';
 import { adaPenyedia, tanyaAi } from '@/lib/dhana/penyedia';
 import { instruksiSistem, pilihKonteks, SkemaChatDhana, tanpaEmDash } from '@/lib/dhana/prompt';
 import { muatIndeks } from '@/lib/guide/sumber';
@@ -33,8 +33,8 @@ export async function POST(request: Request) {
   const batas = await cekBatas(`dhana:${konteks.sesi.userId}`, BATAS.batas, BATAS.jendelaDetik);
   if (!batas.ok) return respons429(batas, 'Kamu sudah bertanya cukup banyak dalam satu jam. Coba lagi sebentar lagi, ya.');
 
-  const [indeks, aturan] = await Promise.all([muatIndeks(), muatPengetahuan()]);
-  const pilihan = pilihKonteks(indeks, parse.data.pesan, aturan);
+  const [indeks, aturan, alur] = await Promise.all([muatIndeks(), muatPengetahuan(), muatAlur()]);
+  const pilihan = pilihKonteks(indeks, parse.data.pesan, aturan, alur);
   // Rujukan: bagian Guide (bisa dibuka) dan pasal aturan organisasi yang dipakai sebagai konteks.
   const sumber = pilihan
     .slice(0, 4)

@@ -54,3 +54,28 @@ export function muatPengetahuan(): Promise<BagianGuide[]> {
   cache ??= baca();
   return cache;
 }
+
+const FOLDER_ALUR = path.join(process.cwd(), 'docs', 'pengetahuan', 'alur');
+let cacheAlur: Promise<BagianGuide[]> | null = null;
+
+/**
+ * Buku alur per fitur (ADR-080): SATU potongan per berkas, tidak dipotong per judul, supaya satu
+ * pertanyaan tata cara mendapat alur yang utuh (siapa, menu, isian, langkah, status, kesalahan, tips).
+ */
+async function bacaAlur(): Promise<BagianGuide[]> {
+  const berkas = (await fs.readdir(FOLDER_ALUR).catch(() => [] as string[])).filter((f) => f.endsWith('.md')).sort();
+  const hasil: BagianGuide[] = [];
+  for (const f of berkas) {
+    const md = await fs.readFile(path.join(FOLDER_ALUR, f), 'utf8');
+    const judul = /^#\s+(.+)$/m.exec(md)?.[1]?.trim() ?? f;
+    const id = `alur-${f.slice(0, 2)}`;
+    hasil.push({ dokId: id, dokJudul: 'Buku alur HMIF Center', id, judul, teks: md.replace(/^#\s+.+\n/m, '').trim() });
+  }
+  return hasil;
+}
+
+export function muatAlur(): Promise<BagianGuide[]> {
+  if (process.env.NODE_ENV !== 'production') return bacaAlur();
+  cacheAlur ??= bacaAlur();
+  return cacheAlur;
+}

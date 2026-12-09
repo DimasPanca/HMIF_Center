@@ -27,6 +27,9 @@ const RE_BIROKRASI =
 const RE_ATURAN = /\b(ad|art|adart|gbho|gbhk|bem|dpm|perfak|peraturan|pasal|musmaif|musma|kaderisasi|pemira|pemilu|anggota|pengurus|jabatan|sanksi|bph|ketua himpunan|visi|misi|tugas|departemen|dana|tor|lpj|spj|keuangan|lambang|pdh|atribut)\b/i;
 
 const ID_BIROKRASI = '8a-alur-persetujuan-birokrasi';
+/** Pertanyaan tata cara → sertakan satu buku alur fitur secara utuh (ADR-080). */
+export const RE_CARA = /\b(cara|caranya|langkah|bikin|buat|membuat|ajukan|mengajukan|gimana|bagaimana|step|tutorial|alur|ajarin|ajari)\b/i;
+const BATAS_ALUR = 6_000;
 
 function unik(daftar: BagianGuide[]): BagianGuide[] {
   const sudah = new Set<string>();
@@ -87,6 +90,27 @@ function ambilSampai(daftar: BagianGuide[], batasKarakter: number): BagianGuide[
 }
 
 /**
+ * Buku alur paling cocok untuk pertanyaan tata cara. Kata "cara/bikin/ajukan…" dibuang dulu supaya yang
+ * menentukan adalah nama fiturnya; judul berbobot 5, kemunculan di isi maksimal 5. `null` = tidak ada.
+ */
+function pilihAlur(alur: BagianGuide[], q: string): BagianGuide | null {
+  const kata = kataKunci(q).filter((k) => !RE_CARA.test(k));
+  let terbaik: { b: BagianGuide; skor: number } | null = null;
+  for (const b of alur) {
+    const j = normalisasi(b.judul);
+    const t = normalisasi(b.teks);
+    let skor = 0;
+    for (const k of kata) {
+      const v = varian(k);
+      if (v.some((x) => j.includes(x))) skor += 5;
+      skor += Math.min(5, Math.max(...v.map((x) => t.split(x).length - 1)));
+    }
+    if (skor > 0 && (!terbaik || skor > terbaik.skor)) terbaik = { b, skor };
+  }
+  return terbaik?.b ?? null;
+}
+
+/**
  * Konteks untuk satu pertanyaan — hanya potongan yang relevan, supaya token tetap hemat (±3–4 ribu
  * token paling banyak):
  *   - Tabel alur persetujuan (§8a) bila pertanyaannya soal status/persetujuan.
@@ -95,7 +119,12 @@ function ambilSampai(daftar: BagianGuide[], batasKarakter: number): BagianGuide[
  *   - Aturan organisasi bila pertanyaannya menyangkut aturan/organisasi. Bila Guide tidak punya
  *     bagian yang cocok penuh, pasal aturan didahulukan dan jatah Guide diperkecil.
  */
-export function pilihKonteks(guide: BagianGuide[], pesan: ChatDhana['pesan'], aturan: BagianGuide[] = []): BagianGuide[] {
+export function pilihKonteks(
+  guide: BagianGuide[],
+  pesan: ChatDhana['pesan'],
+  aturan: BagianGuide[] = [],
+  alur: BagianGuide[] = [],
+): BagianGuide[] {
   const pengguna = pesan.filter((p) => p.peran === 'pengguna').map((p) => p.teks);
   const terakhir = pengguna[pengguna.length - 1] ?? '';
   const sebelumnya = pengguna[pengguna.length - 2] ?? '';
@@ -114,6 +143,13 @@ export function pilihKonteks(guide: BagianGuide[], pesan: ChatDhana['pesan'], at
   const dariPasal = tentangAturan ? cariKorpus(pasal, terakhir, 6) : [];
   const dariAturan = dariPasal.length ? dariPasal : tentangAturan ? cariKorpus(aturan, terakhir, 3) : [];
 
+  // Satu buku alur utuh untuk pertanyaan tata cara; jatah Guide diperkecil supaya total tetap hemat.
+  const alurCocok = RE_CARA.test(terakhir) ? pilihAlur(alur, terakhir) : null;
+  const satuAlur = alurCocok ? ambilSampai([alurCocok], BATAS_ALUR) : [];
+  if (satuAlur.length) {
+    return [...satuAlur, ...birokrasi, ...ambilSampai(dariGuide, 2_500), ...ambilSampai(dariAturan, 2_500)];
+  }
+
   return utamakanAturan
     ? [...birokrasi, ...ambilSampai(dariAturan, 6_500), ...ambilSampai(dariGuide, 2_500)]
     : [...birokrasi, ...ambilSampai(dariGuide, birokrasi.length ? 4_000 : 5_500), ...ambilSampai(dariAturan, 5_000)];
@@ -128,7 +164,9 @@ export function instruksiSistem(konteks: BagianGuide[], namaPengguna: string): s
 Nama Dhana berhubungan langsung dengan Vardhana, kabinet yang membangun HMIF Center (Kabinet Vardhana 2026-2027). Dalam bahasa Sanskerta, dhana berarti kekayaan atau harta; filosofinya: pengetahuan adalah kekayaan yang dapat dibagikan kepada seluruh mahasiswa.
 
 Aturan menjawab:
-- Bahasa Indonesia yang ramah, jelas, dan ringkas. Langkah bernomor untuk tata cara. Langsung ke jawaban: JANGAN awali dengan sapaan atau nama pengguna; perkenalkan diri hanya bila ditanya siapa kamu.
+- Bahasa Indonesia yang hangat, jelas, dan lengkap, seperti kakak tingkat yang sabar menjelaskan. Langsung ke jawaban: JANGAN awali dengan sapaan atau nama pengguna; perkenalkan diri hanya bila ditanya siapa kamu.
+- Untuk pertanyaan tata cara, jelaskan secara utuh: siapa yang boleh, menu yang dibuka (tulis **tebal**), isian yang wajib diisi, langkah bernomor, status yang akan terlihat dan siapa yang menindaklanjuti, kesalahan umum, lalu tips. Tutup dengan apa yang terjadi setelahnya ("Setelah itu...").
+- Untuk pertanyaan singkat (fakta, ya/tidak), jawab singkat saja; jangan memperpanjang yang tidak perlu.
 - Saat menjelaskan cara mengajukan sesuatu, selalu sebutkan tahap persetujuannya dan siapa penyetujunya bila ada di konteks.
 - Untuk aturan organisasi, jelaskan isi pasalnya (bukan hanya letaknya).
 - Jawab HANYA dari KONTEKS di bawah. Jangan mengarang menu, tombol, status, alur, atau aturan. Bila tidak ada di konteks, katakan belum tahu dan sarankan membuka Guide, bertanya ke pengurus terkait, atau Bantuan > Lapor bug bila itu masalah sistem.
