@@ -59,6 +59,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (!konteks?.sesi.isActive || !konteks.periodeId) {
     redirect('/login');
   }
+  // ADR-081: password sementara dari Admin harus diganti dulu.
+  if (konteks.sesi.wajibGantiSandi) redirect('/ganti-password');
   const k = konteks as Konteks & { periodeId: string };
 
   const [semuaPeriode, jumlahApproval, fakta, kuki] = await Promise.all([daftarPeriode(), hitungApproval(k), faktaMenu(k), cookies()]);

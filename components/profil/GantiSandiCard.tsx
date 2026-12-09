@@ -17,7 +17,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { kataSandi } from '@/lib/auth/skema-pengguna';
 
-export function GantiSandiCard() {
+/**
+ * `wajib`: dipakai halaman /ganti-password setelah Admin mereset password (ADR-081). Teksnya menyebut
+ * password sementara, dan setelah berhasil pengguna dibawa ke beranda.
+ */
+export function GantiSandiCard({ wajib = false }: { wajib?: boolean } = {}) {
   const [lama, setLama] = React.useState('');
   const [baru, setBaru] = React.useState('');
   const [ulang, setUlang] = React.useState('');
@@ -30,7 +34,7 @@ export function GantiSandiCard() {
     e.preventDefault();
     setGalat(null);
     setSukses(false);
-    if (!lama) return setGalat('Isi password lama.');
+    if (!lama) return setGalat(wajib ? 'Isi password sementara dari Admin.' : 'Isi password lama.');
     const cek = kataSandi.safeParse(baru);
     if (!cek.success) return setGalat(cek.error.issues[0]?.message ?? 'Password baru tidak valid.');
     if (baru !== ulang) return setGalat('Ulangi password baru dengan sama persis.');
@@ -51,6 +55,7 @@ export function GantiSandiCard() {
       setBaru('');
       setUlang('');
       setSukses(true);
+      if (wajib) window.location.assign('/');
     } catch {
       setGalat('Tidak dapat menghubungi server. Coba lagi.');
     } finally {
@@ -61,15 +66,17 @@ export function GantiSandiCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Ganti password</CardTitle>
+        <CardTitle>{wajib ? 'Buat password baru' : 'Ganti password'}</CardTitle>
         <CardDescription className="mt-1">
-          Ganti password awal dari Admin dengan password milikmu sendiri. Perangkat lain yang masih masuk akan keluar otomatis.
+          {wajib
+            ? 'Admin baru saja menyetel password sementara untuk akunmu. Masukkan password sementara itu, lalu buat password milikmu sendiri sebelum lanjut.'
+            : 'Ganti password awal dari Admin dengan password milikmu sendiri. Perangkat lain yang masih masuk akan keluar otomatis.'}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={simpan} className="space-y-3" noValidate data-testid="ganti-sandi-form">
           <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-lama`}>Password lama</Label>
+            <Label htmlFor={`${id}-lama`}>{wajib ? 'Password sementara dari Admin' : 'Password lama'}</Label>
             <Input
               id={`${id}-lama`}
               type="password"

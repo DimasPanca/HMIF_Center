@@ -1,9 +1,10 @@
 'use client';
 
-import { FileUp, Pencil, Power, PowerOff, Search, UserPlus, Users } from 'lucide-react';
+import { FileUp, KeyRound, Pencil, Power, PowerOff, Search, UserPlus, Users } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { DialogImportPengguna } from '@/components/pengguna/DialogImportPengguna';
+import { DialogResetSandi } from '@/components/pengguna/DialogResetSandi';
 import { DialogUbahPengguna } from '@/components/pengguna/DialogUbahPengguna';
 import { DialogUndang } from '@/components/pengguna/DialogUndang';
 import type { OpsiDepartemen } from '@/components/pengguna/EditorPeran';
@@ -41,6 +42,7 @@ function Manajemen({ awal, departemen, userIdSaya, bolehUndang, bolehUbah }: Man
   const [undangTerbuka, setUndangTerbuka] = useState(false);
   const [importTerbuka, setImportTerbuka] = useState(false);
   const [diubah, setDiubah] = useState<RingkasPengguna | null>(null);
+  const [direset, setDireset] = useState<RingkasPengguna | null>(null);
   const [akanDinonaktifkan, setAkanDinonaktifkan] = useState<RingkasPengguna | null>(null);
   const [sibuk, setSibuk] = useState<string | null>(null);
 
@@ -183,6 +185,17 @@ function Manajemen({ awal, departemen, userIdSaya, bolehUndang, bolehUbah }: Man
                     >
                       <Pencil aria-hidden="true" />
                     </Button>
+                    {p.id !== userIdSaya ? (
+                      <Button
+                        variant="ghost"
+                        className="w-[34px] px-0"
+                        aria-label={`Reset password ${p.nama_lengkap}`}
+                        title="Reset password"
+                        onClick={() => setDireset(p)}
+                      >
+                        <KeyRound aria-hidden="true" />
+                      </Button>
+                    ) : null}
                     {p.keadaan === 'AKTIF' && p.id !== userIdSaya ? (
                       <Button
                         variant="ghost"
@@ -230,6 +243,18 @@ function Manajemen({ awal, departemen, userIdSaya, bolehUndang, bolehUbah }: Man
           onOpenChange={setUndangTerbuka}
           departemen={departemen}
           onBerhasil={() => void muatUlang()}
+        />
+      ) : null}
+
+      {direset ? (
+        <DialogResetSandi
+          key={direset.id}
+          pengguna={direset}
+          onTutup={() => setDireset(null)}
+          onBerhasil={(pesan) => {
+            setDireset(null);
+            toast.success({ description: pesan });
+          }}
         />
       ) : null}
 

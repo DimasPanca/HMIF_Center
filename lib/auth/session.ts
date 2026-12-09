@@ -117,6 +117,8 @@ export interface Sesi {
   email: string;
   namaLengkap: string;
   isActive: boolean;
+  /** Password terakhir disetel Admin (ADR-081): pengguna wajib menggantinya sebelum memakai dasbor. */
+  wajibGantiSandi?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -134,14 +136,14 @@ const produksi = () => process.env.NODE_ENV === 'production';
 export async function sesiSaatIni(): Promise<Sesi | null> {
   const token = (await cookies()).get(NAMA_COOKIE_SESI)?.value;
   if (!tokenSesiWajar(token)) return null;
-  const baris = await db.$queryRaw<{ user_id: string; email: string; nama_lengkap: string; is_active: boolean }[]>`
-    SELECT u.id::text AS user_id, u.email, u.nama_lengkap, u.is_active
-    FROM sesi_login s JOIN app_user u ON u.id = s.user_id
+  const baris = await db.$queryRaw<{ user_id: string; email: string; nama_lengkap: string; is_active: boolean; wajib_ganti: boolean }[]>`
+    SELECT u.id::text AS user_id, u.email, u.nama_lengkap, u.is_active, COALESCE(k.wajib_ganti, false) AS wajib_ganti
+    FROM sesi_login s JOIN app_user u ON u.id = s.user_id LEFT JOIN kredensial k ON k.user_id = u.id
     WHERE s.token_hash = ${await hashTokenSesi(token)} AND s.kedaluwarsa_at > now()
   `;
   const u = baris[0];
   if (!u) return null;
-  return { userId: u.user_id, email: u.email, namaLengkap: u.nama_lengkap, isActive: u.is_active };
+  return { userId: u.user_id, email: u.email, namaLengkap: u.nama_lengkap, isActive: u.is_active, wajibGantiSandi: u.wajib_ganti };
 }
 
 /** Membuat sesi baru dan memasang cookie-nya (hanya di Route Handler / Server Action). */
@@ -159,8 +161,8 @@ async function mulaiSesi(userId: string, ip: string | null, userAgent: string | 
 export async function setelSandi(userId: string, sandi: string): Promise<void> {
   const hash = await hashSandi(sandi);
   await db.$executeRaw`
-    INSERT INTO kredensial (user_id, password_hash) VALUES (${userId}::uuid, ${hash})
-    ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, diubah_at = now()
+    INSERT INTO kredensial (user_id, password_hash, wajib_ganti) VALUES (${userId}::uuid, ${hash}, false)
+    ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, wajib_ganti = false, diubah_at = now()
   `;
   await db.$executeRaw`DELETE FROM sesi_login WHERE user_id = ${userId}::uuid`;
 }
