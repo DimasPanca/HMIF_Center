@@ -2,6 +2,10 @@ import type { z } from 'zod';
 
 import { can, type Permission, type RoleCode } from '@/lib/auth/permissions';
 import { aksiForm } from '@/lib/dhana/agent/aksi/form';
+import { aksiGantt } from '@/lib/dhana/agent/aksi/gantt';
+import { aksiKanban } from '@/lib/dhana/agent/aksi/kanban';
+import { aksiKendala } from '@/lib/dhana/agent/aksi/kendala';
+import { aksiProker } from '@/lib/dhana/agent/aksi/proker';
 
 /**
  * Registri aksi Dhana agent (ADR-080). Aman di klien: hanya data + fungsi murni.
@@ -27,7 +31,7 @@ export const JENIS_RUJUKAN: readonly JenisRujukan[] = ['departemen', 'proker', '
 
 export type NamaIzin = Permission;
 
-/** Satu panggilan route. `{id}` di `url` diganti `data.id` dari langkah sebelumnya. */
+/** Satu panggilan route. `{id}` di `url` dan di nilai teks `body` diganti `data.id` langkah pertama yang mengembalikan id. */
 export interface LangkahPanggil {
   metode: 'POST' | 'PUT' | 'PATCH';
   url: string;
@@ -49,13 +53,17 @@ export interface AksiDhana {
   skemaAi: z.ZodType<Record<string, unknown>>;
   rujukan: RujukanAksi[];
   langkah(isi: Record<string, unknown>, rujukan: Record<string, string | null>): LangkahPanggil[];
-  tautanHasil(id: string): string;
+  tautanHasil(id: string, rujukan?: Record<string, string | null>): string;
 }
 
 export type OpsiRujukan = Partial<Record<JenisRujukan, { id: string; nama: string }[]>>;
 
 export const REGISTRI: Partial<Record<KodeAksi, AksiDhana>> = {
   'form.buat': aksiForm,
+  'proker.buat': aksiProker,
+  'kanban.buat': aksiKanban,
+  'kendala.buat': aksiKendala,
+  'gantt.task': aksiGantt,
 };
 
 /** Aksi yang boleh dipakai pemegang `roles`. */

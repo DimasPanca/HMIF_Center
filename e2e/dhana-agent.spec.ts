@@ -128,3 +128,76 @@ test('fitur sensitif (RAB) ditolak tanpa kartu draf', async () => {
   await expect(terakhir).toContainText('fitur sensitif', { timeout: 60_000 });
   await expect(page.getByTestId('dhana-kartu-draf')).toHaveCount(jumlahDraf);
 });
+
+/**
+ * Empat aksi Task 6 dengan akun Kadept (punya departemen). Hanya desktop: satu akun dipakai,
+ * jadi proyek mobile dilewati supaya tidak bertabrakan. Rujukan departemen/chart dipilih sendiri
+ * di kartu, sama seperti pengguna sungguhan.
+ */
+test.describe('aksi proker, kanban, kendala, gantt (Kadept)', () => {
+  let kp: Page;
+  let kadeptId = '';
+  let deptId = '';
+  const tag = `DHN${Date.now().toString().slice(-6)}`;
+
+  test.beforeAll(async ({ browser }) => {
+    test.skip(process.env.DHANA_PENYEDIA !== 'palsu' || test.info().project.name === 'mobile', 'Butuh penyedia palsu; desktop saja.');
+    test.setTimeout(180_000);
+    const [p] = await sql<{ id: string }[]>`SELECT id::text FROM periode WHERE status = 'AKTIF' LIMIT 1`;
+    const [u] = await sql<{ id: string }[]>`SELECT id::text FROM app_user WHERE email = ${AKUN.kadept.email}`;
+    kadeptId = u!.id;
+    const [d] = await sql<{ id: string; nama: string }[]>`
+      SELECT ur.departemen_id::text AS id, dp.nama FROM user_role ur JOIN departemen dp ON dp.id = ur.departemen_id
+      WHERE ur.user_id = ${kadeptId}::uuid AND ur.periode_id = ${p!.id}::uuid AND ur.departemen_id IS NOT NULL LIMIT 1`;
+    deptId = d!.id;
+    await sql`
+      INSERT INTO gantt_chart (scope, departemen_id, periode_id, judul)
+      VALUES ('DEPARTEMEN', ${deptId}::uuid, ${p!.id}::uuid, ${`Gantt ${d!.nama}`})
+      ON CONFLICT (departemen_id, periode_id) WHERE scope = 'DEPARTEMEN' DO NOTHING`;
+    kp = await (await browser.newContext()).newPage();
+    await kp.goto('/login', { waitUntil: 'load' });
+    await kp.getByLabel(/email/i).fill(AKUN.kadept.email);
+    await kp.getByLabel(/password|kata sandi/i).fill(PASSWORD_UJI);
+    await kp.getByRole('button', { name: /masuk|login/i }).click();
+    await kp.waitForURL((x) => !x.pathname.startsWith('/login'), { timeout: 60_000 });
+    await kp.getByTestId('dhana-buka').click();
+  });
+
+  test.afterAll(async () => {
+    if (!sql || !kadeptId) return;
+    await sql`DELETE FROM kanban_card WHERE judul LIKE ${`${tag}%`}`;
+    await sql`DELETE FROM kendala WHERE judul LIKE ${`${tag}%`}`;
+    await sql`DELETE FROM gantt_group WHERE nama LIKE ${`${tag}%`}`;
+    await sql`DELETE FROM proker WHERE nama LIKE ${`${tag}%`} AND status = 'DRAFT'`;
+  });
+
+  for (const [jenis, rujukan] of [
+    ['kanban', 'departemen_id'],
+    ['kendala', 'departemen_id'],
+    ['proker', 'departemen_id'],
+    ['gantt', 'chartId'],
+  ] as const) {
+    test(`draf ${jenis} → pilih rujukan → konfirmasi → tersimpan`, async () => {
+      const judul = `${tag} ${jenis}`;
+      await kp.getByTestId('dhana-input').fill(`draf ${jenis} ${judul}`);
+      await kp.getByTestId('dhana-kirim').click();
+      const draf = kp.getByTestId('dhana-kartu-draf').last();
+      await expect(draf).toContainText(judul, { timeout: 60_000 });
+      // Rujukan wajib kosong → konfirmasi ditolak di kartu tanpa menyimpan apa pun.
+      await draf.getByTestId('dhana-draf-konfirmasi').click();
+      await expect(draf.getByTestId('dhana-draf-galat')).toContainText(/^Pilih .+ dulu\./);
+      await draf.getByTestId(`dhana-draf-rujukan-${rujukan}`).selectOption({ index: 1 });
+      await draf.getByTestId('dhana-draf-konfirmasi').click();
+      await expect(draf.getByTestId('dhana-draf-hasil')).toBeVisible({ timeout: 60_000 });
+
+      const hitung = {
+        kanban: () => sql<{ n: number }[]>`SELECT count(*)::int AS n FROM kanban_card WHERE judul = ${judul} AND departemen_id = ${deptId}::uuid AND assignee_id IS NULL`,
+        kendala: () => sql<{ n: number }[]>`SELECT count(*)::int AS n FROM kendala WHERE judul = ${judul} AND departemen_id = ${deptId}::uuid`,
+        proker: () => sql<{ n: number }[]>`SELECT count(*)::int AS n FROM proker WHERE nama = ${judul} AND status = 'DRAFT' AND departemen_id = ${deptId}::uuid`,
+        gantt: () => sql<{ n: number }[]>`SELECT count(*)::int AS n FROM gantt_task t JOIN gantt_group g ON g.id = t.group_id WHERE g.nama = ${judul}`,
+      }[jenis];
+      const [r] = await hitung();
+      expect(r!.n).toBe(jenis === 'gantt' ? 2 : 1);
+    });
+  }
+});

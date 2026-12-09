@@ -14,6 +14,15 @@ export const LABEL_RUJUKAN: Record<JenisRujukan, string> = {
   chart_gantt: 'Gantt departemen',
 };
 
+/** Ganti `{id}` di seluruh nilai teks body (mis. `group_id` task Gantt). */
+function pasangId(nilai: unknown, id: string | null): unknown {
+  if (id === null) return nilai;
+  if (nilai === '{id}') return id;
+  if (Array.isArray(nilai)) return nilai.map((x) => pasangId(x, id));
+  if (nilai && typeof nilai === 'object') return Object.fromEntries(Object.entries(nilai).map(([k, v]) => [k, pasangId(v, id)]));
+  return nilai;
+}
+
 type Pengambil = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<Response>;
 
 export type HasilJalan = { ok: true; tautan: string } | { ok: false; tahap: number; pesan: string; tautanSebagian?: string };
@@ -38,12 +47,12 @@ export async function jalankanDraf(
   let id: string | null = null;
   for (let i = 0; i < langkah.length; i++) {
     const l = langkah[i]!;
-    const sebagian = id ? { tautanSebagian: aksi.tautanHasil(id) } : {};
+    const sebagian = id ? { tautanSebagian: aksi.tautanHasil(id, rujukan) } : {};
     try {
       const res = await fetcher(l.url.replace('{id}', encodeURIComponent(id ?? '')), {
         method: l.metode,
         headers: { 'Content-Type': 'application/json', 'X-Via': 'dhana' },
-        body: JSON.stringify(l.body),
+        body: JSON.stringify(pasangId(l.body, id)),
       });
       const d = (await res.json().catch(() => null)) as { ok?: boolean; data?: { id?: unknown }; error?: { message?: string } } | null;
       if (!res.ok || !d?.ok) return { ok: false, tahap: i, pesan: d?.error?.message ?? `Gagal menyimpan (HTTP ${res.status}).`, ...sebagian };
@@ -52,5 +61,5 @@ export async function jalankanDraf(
       return { ok: false, tahap: i, pesan: 'Koneksi terputus. Periksa internet lalu coba lagi.', ...sebagian };
     }
   }
-  return { ok: true, tautan: aksi.tautanHasil(id ?? '') };
+  return { ok: true, tautan: aksi.tautanHasil(id ?? '', rujukan) };
 }

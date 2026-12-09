@@ -88,8 +88,20 @@ function MedanGenerik({ skema, isi, onUbah, nonaktif }: { skema: SkemaJson; isi:
           ) : (
             <input {...umum} type={tanggal ? 'date' : 'text'} value={String(v ?? '')} onChange={(e) => onUbah({ ...isi, [k]: e.target.value })} className={`${kelasInput} h-9`} />
           );
+        } else if (Array.isArray(v) && v.every((x) => x && typeof x === 'object')) {
+          // Daftar objek (mis. task Gantt): tampil sebagai daftar ringkas, diubah lewat percakapan.
+          kendali = (
+            <ol data-testid={`dhana-draf-medan-${k}`} className="space-y-1 rounded-lg border border-default bg-panel p-2 text-[13px] text-primary">
+              {v.map((x, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="text-tertiary tabular-nums">{i + 1}.</span>
+                  <span className="min-w-0 flex-1">{Object.values(x as Record<string, unknown>).filter((y) => typeof y === 'string' || typeof y === 'number').join(' · ')}</span>
+                </li>
+              ))}
+            </ol>
+          );
         } else {
-          kendali = <p className="text-[13px] text-secondary">{Array.isArray(v) ? `${v.length} butir` : 'Diatur otomatis'}</p>;
+          kendali = <p className="text-[13px] text-secondary">{Array.isArray(v) ? v.join(', ') : 'Diatur otomatis'}</p>;
         }
         return (
           <label key={k} className="block space-y-1">

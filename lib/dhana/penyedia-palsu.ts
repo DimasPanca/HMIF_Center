@@ -41,7 +41,33 @@ const formStudiBanding = {
   rujukan: {},
 };
 
+/** "draf <aksi> <judul>" → draf aksi itu dengan judul dari pesan (rujukan dibiarkan kosong). */
+function drafAksi(teks: string): string | null {
+  const m = /draf (kanban|kendala|proker|gantt)\s*(.*)$/i.exec(teks.trim());
+  if (!m) return null;
+  const judul = m[2]!.trim() || `Uji ${m[1]}`;
+  const isi: Record<string, Record<string, unknown>> = {
+    kanban: { aksi: 'kanban.buat', isi: { judul, deskripsi: 'Dibuat lewat Dhana.', prioritas: 'TINGGI', deadline: '2028-01-10' } },
+    kendala: { aksi: 'kendala.buat', isi: { judul, deskripsi: 'Sponsor belum membalas dua minggu.', prioritas: 'SEDANG' } },
+    proker: { aksi: 'proker.buat', isi: { kategori: 'RESPONSIF', nama: judul, tujuan: 'Uji Dhana', tanggal_hari_h_mulai: '2028-05-10', tanggal_hari_h_selesai: '2028-05-10' } },
+    gantt: {
+      aksi: 'gantt.task',
+      isi: {
+        grup: judul,
+        tasks: [
+          { nama: 'Cari pembicara', tanggal_mulai: '2028-01-01', tanggal_selesai: '2028-01-07' },
+          { nama: 'Publikasi', tanggal_mulai: '2028-01-08', tanggal_selesai: '2028-01-15', is_milestone: true },
+        ],
+      },
+    },
+  };
+  const d = isi[m[1]!.toLowerCase()]!;
+  return JSON.stringify({ jenis: 'draf', aksi: d.aksi, ringkasan: `Draf ${m[1]} ${judul}.`, isi: d.isi, rujukan: {} });
+}
+
 function balas(teks: string): string {
+  const aksi = drafAksi(teks);
+  if (aksi) return aksi;
   if (/jawaban:/i.test(teks)) return JSON.stringify(formStudiBanding);
   if (/studi banding/i.test(teks))
     return JSON.stringify({

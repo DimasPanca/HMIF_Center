@@ -59,3 +59,14 @@ describe('jalankanDraf (ADR-080)', () => {
     expect('tautanSebagian' in h).toBe(false);
   });
 });
+
+describe('jalankanDraf: {id} di body (ADR-080)', () => {
+  it('gantt: {id} grup diganti di body langkah berikutnya; tautan memakai rujukan chart', async () => {
+    const C = 'aaaaaaaa-0000-4000-8000-0000000000c1';
+    const isi = REGISTRI['gantt.task']!.skemaAi.parse({ grup: 'G', tasks: [{ nama: 'T', tanggal_mulai: '2027-01-01', tanggal_selesai: '2027-01-02' }] });
+    const draf: DrafKlien = { aksi: 'gantt.task', label: 'x', ringkasan: 'x', isi, rujukan: [{ medan: 'chartId', jenis: 'chart_gantt', wajib: true, terpilih: C, opsi: [] }] };
+    const f = vi.fn().mockResolvedValueOnce(json({ ok: true, data: { id: 'GR1' } }, 201)).mockResolvedValueOnce(json({ ok: true, data: { id: 'T1' } }, 201));
+    expect(await jalankanDraf(draf, isi, { chartId: C }, f)).toEqual({ ok: true, tautan: `/gantt/${C}` });
+    expect(JSON.parse(f.mock.calls[1]![1].body).data.group_id).toBe('GR1');
+  });
+});
