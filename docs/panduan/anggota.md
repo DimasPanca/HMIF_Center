@@ -87,6 +87,17 @@ Setelah disetujui (status **Terbit**), surat dapat diunduh di halaman yang sama
 3. Divisi lain dapat dilihat sebatas yang diizinkan (ringkasan), tidak
    diubah.
 
+### Info lomba dari poster atau link (pengurus Internal, RnD, Minat Bakat)
+
+1. Buka ruang departemen Anda, tab **Lomba**, lalu klik **Dari poster / link**.
+2. Unggah poster lomba (JPG, PNG, atau WebP, maksimal 4 MB), **atau** tempel link postingan
+   Instagram / halaman lomba.
+3. Klik **Baca dengan AI**. Dalam 5-20 detik form **Tambah lomba** terbuka sudah terisi.
+4. Cek nama, tenggat, dan link pendaftaran, perbaiki bila perlu, lalu **Simpan**.
+
+Bila link Instagram tidak terbaca, unggah tangkapan layar posternya. Unggah poster lomba saja,
+bukan dokumen yang berisi data pribadi.
+
 ## 6. Kanban
 
 ![Kanban di ponsel](img/kanban-ponsel.png)

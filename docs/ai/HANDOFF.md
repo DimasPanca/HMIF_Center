@@ -26,6 +26,13 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
+- **2026-12-09, info lomba hybrid (ADR-082):** tombol **Dari poster / link** di tab Lomba (Internal,
+  RnD, Minat Bakat). Poster atau link (postingan IG publik dibaca lewat `og:description`/`og:image`, tanpa
+  login) → `POST /api/lomba/ekstrak` → rantai AI Dhana dengan gambar → form Tambah lomba terisi; simpan
+  tetap lewat `POST /api/lomba`. Model visi per penyedia bisa diganti env `<PENYEDIA>_MODEL_GAMBAR`.
+  Uji: `DHANA_PENYEDIA=palsu npm run uji -- npm run test:e2e -- lomba-ekstrak`.
+- **2026-12-09, Admin reset password (ADR-081):** Admin → Pengguna → tombol kunci; pengguna wajib
+  membuat password baru di `/ganti-password`. Jalan darurat: `scripts/reset-sandi.ts`.
 - **2026-12-09, Dhana agent (ADR-080):** Dhana sekarang menjawab rinci per alur dan bisa membuat
   draf lewat chat. Alurnya: kartu pertanyaan → kartu draf → **Konfirmasi**, lalu browser memanggil route
   fitur yang sudah ada.

@@ -15,12 +15,16 @@
 1. Buka ruang departemen, panel lomba.
 2. Klik **Tambah lomba**, isi data, simpan.
 3. Atau klik **Cari lomba terbaru**: sistem mengambil lomba dari internet (infolomba.id, Devpost, berita) sebagai temuan otomatis.
+4. Atau klik **Dari poster / link**: unggah poster lomba (JPG/PNG/WebP, maks. 4 MB) atau tempel link postingan Instagram / halaman lomba, lalu **Baca dengan AI**. Form **Tambah lomba** terbuka sudah terisi (nama, penyelenggara, tenggat, link daftar, hadiah/biaya di keterangan). Cek dulu, perbaiki bila perlu, lalu **Simpan**. Sebelum Simpan tidak ada yang tersimpan.
 
 ## Status dan siapa yang menindaklanjuti
 - Temuan otomatis berlabel "Otomatis · <situs>" sampai pengurus menandainya terverifikasi atau menolaknya.
 
 ## Kesalahan umum
 - Tautan tidak sah → periksa alamat pendaftarannya.
+- "Halaman itu tidak bisa dibaca tanpa login" → Instagram menolak membuka postingan itu; unggah tangkapan layar posternya.
+- "AI tidak menemukan info lomba" → poster terlalu kecil/buram; pakai gambar yang lebih jelas atau isi manual.
+- Batas 20 kali pembacaan per jam per akun.
 
 ## Tips
 - Isi tenggat supaya lomba yang sudah lewat tidak ikut tampil.

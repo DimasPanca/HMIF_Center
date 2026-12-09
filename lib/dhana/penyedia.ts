@@ -27,6 +27,11 @@ export interface GagalAi {
 export interface OpsiTanya {
   /** Minta penyedia membalas JSON murni (ADR-080, amplop agent). */
   json?: boolean;
+  /**
+   * Gambar (base64, tanpa awalan data:) yang ditempel ke pesan pengguna terakhir (ADR-082, poster
+   * lomba). Penyedia tanpa model visi melewatinya.
+   */
+  gambar?: { mime: string; data: string };
 }
 
 export interface Penyedia {
@@ -48,7 +53,13 @@ const gemini: Penyedia = {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY! },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sistem }] },
-        contents: pesan.map((p) => ({ role: p.peran === 'pengguna' ? 'user' : 'model', parts: [{ text: p.teks }] })),
+        contents: pesan.map((p, i) => ({
+          role: p.peran === 'pengguna' ? 'user' : 'model',
+          parts: [
+            { text: p.teks },
+            ...(opsi?.gambar && i === pesan.length - 1 ? [{ inline_data: { mime_type: opsi.gambar.mime, data: opsi.gambar.data } }] : []),
+          ],
+        })),
         generationConfig: {
           temperature: 0.3,
           maxOutputTokens: MAKS_TOKEN,
@@ -74,6 +85,8 @@ interface OpsiKompatibel {
   dukungJson?: boolean;
   /** Variabel env lain yang wajib ada selain kunci (mis. account id Cloudflare). */
   envLain?: string[];
+  /** Model visi bawaan untuk permintaan bergambar (ADR-082); env `<envModel>_GAMBAR` menggantinya. Tanpa ini penyedia dilewati. */
+  modelGambar?: string;
 }
 
 /** Penyedia berformat OpenAI chat completions (Groq, Cloudflare, SambaNova, OpenRouter, NVIDIA). */
@@ -83,20 +96,32 @@ function kompatibelOpenAi(
   envKunci: string,
   envModel: string,
   modelBawaan: string,
-  { header = () => ({}), dukungJson = true, envLain = [] }: OpsiKompatibel = {},
+  { header = () => ({}), dukungJson = true, envLain = [], modelGambar }: OpsiKompatibel = {},
 ): Penyedia {
   return {
     nama,
     tersedia: () => !!process.env[envKunci] && envLain.every((e) => !!process.env[e]),
     async tanya(sistem, pesan, sinyal, opsi) {
+      const gambar = opsi?.gambar;
+      const model = gambar ? process.env[`${envModel}_GAMBAR`] || modelGambar : process.env[envModel] || modelBawaan;
+      if (!model) return { status: 0, jawaban: null, galat: 'tidak mendukung gambar' };
       const r = await fetch(typeof url === 'function' ? url() : url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env[envKunci]}`, ...header() },
         body: JSON.stringify({
-          model: process.env[envModel] || modelBawaan,
+          model,
           messages: [
             { role: 'system', content: sistem },
-            ...pesan.map((p) => ({ role: p.peran === 'pengguna' ? 'user' : 'assistant', content: p.teks })),
+            ...pesan.map((p, i) => ({
+              role: p.peran === 'pengguna' ? 'user' : 'assistant',
+              content:
+                gambar && i === pesan.length - 1
+                  ? [
+                      { type: 'text', text: p.teks },
+                      { type: 'image_url', image_url: { url: `data:${gambar.mime};base64,${gambar.data}` } },
+                    ]
+                  : p.teks,
+            })),
           ],
           temperature: 0.3,
           max_tokens: MAKS_TOKEN,
@@ -112,7 +137,9 @@ function kompatibelOpenAi(
   };
 }
 
-const groq = kompatibelOpenAi('groq', 'https://api.groq.com/openai/v1/chat/completions', 'GROQ_API_KEY', 'GROQ_MODEL', 'openai/gpt-oss-120b');
+const groq = kompatibelOpenAi('groq', 'https://api.groq.com/openai/v1/chat/completions', 'GROQ_API_KEY', 'GROQ_MODEL', 'openai/gpt-oss-120b', {
+  modelGambar: 'meta-llama/llama-4-scout-17b-16e-instruct',
+});
 
 const openRouter = kompatibelOpenAi(
   'openrouter',
@@ -120,7 +147,10 @@ const openRouter = kompatibelOpenAi(
   'OPENROUTER_API_KEY',
   'OPENROUTER_MODEL',
   'openai/gpt-4o-mini',
-  { header: () => ({ 'X-Title': 'HMIF Center', ...(process.env.NEXT_PUBLIC_APP_URL ? { 'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL } : {}) }) },
+  {
+    header: () => ({ 'X-Title': 'HMIF Center', ...(process.env.NEXT_PUBLIC_APP_URL ? { 'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL } : {}) }),
+    modelGambar: 'openai/gpt-4o-mini',
+  },
 );
 
 /** Cloudflare Workers AI: 10.000 neuron/hari gratis, endpoint OpenAI-compatible per akun. */
@@ -130,15 +160,17 @@ const cloudflare = kompatibelOpenAi(
   'CLOUDFLARE_API_TOKEN',
   'CLOUDFLARE_MODEL',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  { dukungJson: false, envLain: ['CLOUDFLARE_ACCOUNT_ID'] },
+  { dukungJson: false, envLain: ['CLOUDFLARE_ACCOUNT_ID'], modelGambar: '@cf/meta/llama-4-scout-17b-16e-instruct' },
 );
 
 const sambaNova = kompatibelOpenAi('sambanova', 'https://api.sambanova.ai/v1/chat/completions', 'SAMBANOVA_API_KEY', 'SAMBANOVA_MODEL', 'Meta-Llama-3.3-70B-Instruct', {
   dukungJson: false,
+  modelGambar: 'Llama-4-Maverick-17B-128E-Instruct',
 });
 
 const nvidia = kompatibelOpenAi('nvidia', 'https://integrate.api.nvidia.com/v1/chat/completions', 'NVIDIA_API_KEY', 'NVIDIA_MODEL', 'meta/llama-3.3-70b-instruct', {
   dukungJson: false,
+  modelGambar: 'meta/llama-4-maverick-17b-128e-instruct',
 });
 
 export const RANTAI_PENYEDIA: readonly Penyedia[] = [gemini, groq, cloudflare, sambaNova, openRouter, nvidia];
@@ -153,13 +185,13 @@ const rantaiAktif = (): readonly Penyedia[] => (palsuAktif() ? [penyediaPalsu] :
 export async function tanyaAi(
   sistem: string,
   pesan: PesanAi[],
-  { json = false, rantai = rantaiAktif() }: OpsiTanya & { rantai?: readonly Penyedia[] } = {},
+  { json = false, gambar, rantai = rantaiAktif() }: OpsiTanya & { rantai?: readonly Penyedia[] } = {},
 ): Promise<{ hasil: HasilAi | null; gagal: GagalAi[] }> {
   const gagal: GagalAi[] = [];
   for (const p of rantai) {
     if (!p.tersedia()) continue;
     try {
-      const r = await p.tanya(sistem, pesan, AbortSignal.timeout(BATAS_WAKTU_MS), { json });
+      const r = await p.tanya(sistem, pesan, AbortSignal.timeout(BATAS_WAKTU_MS), { json, ...(gambar ? { gambar } : {}) });
       if (r.jawaban) return { hasil: { jawaban: r.jawaban, penyedia: p.nama }, gagal };
       gagal.push({ penyedia: p.nama, status: r.status, pesan: (r.galat ?? 'tanpa jawaban').slice(0, 200) });
     } catch (e) {

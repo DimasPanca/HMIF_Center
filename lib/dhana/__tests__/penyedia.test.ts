@@ -93,4 +93,34 @@ describe('mode JSON penyedia (ADR-080)', () => {
     const r2 = await tanyaAi('s', [{ peran: 'pengguna', teks: 'halo' }], { json: true });
     expect(r2.hasil?.penyedia).toBe('gemini');
   });
+
+  const GAMBAR = { mime: 'image/png', data: 'iVBORw0KGgo=' };
+
+  it('gambar (ADR-082) → Gemini: inline_data pada pesan pengguna terakhir', async () => {
+    process.env.GEMINI_API_KEY = 'k';
+    await tanyaAi('s', [{ peran: 'pengguna', teks: 'baca poster' }], { gambar: GAMBAR });
+    const contents = kirim[0]!.body.contents as { parts: Record<string, unknown>[] }[];
+    expect(contents.at(-1)!.parts).toEqual([{ text: 'baca poster' }, { inline_data: { mime_type: 'image/png', data: GAMBAR.data } }]);
+  });
+
+  it('gambar → OpenAI-compatible: image_url data URL dan model visi (bisa diganti env)', async () => {
+    process.env.GROQ_API_KEY = 'k';
+    await tanyaAi('s', [{ peran: 'pengguna', teks: 'baca poster' }], { gambar: GAMBAR });
+    process.env.GROQ_MODEL_GAMBAR = 'model-visi-lain';
+    await tanyaAi('s', [{ peran: 'pengguna', teks: 'baca poster' }], { gambar: GAMBAR });
+    const pesan = kirim[0]!.body.messages as { role: string; content: unknown }[];
+    expect(pesan.at(-1)!.content).toEqual([
+      { type: 'text', text: 'baca poster' },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${GAMBAR.data}` } },
+    ]);
+    expect(kirim[0]!.body.model).toBe('meta-llama/llama-4-scout-17b-16e-instruct');
+    expect(kirim[1]!.body.model).toBe('model-visi-lain');
+  });
+
+  it('tanpa gambar, model teks biasa tetap dipakai', async () => {
+    process.env.GROQ_API_KEY = 'k';
+    process.env.GROQ_MODEL_GAMBAR = 'model-visi-lain';
+    await tanyaAi('s', [{ peran: 'pengguna', teks: 'halo' }]);
+    expect(kirim[0]!.body.model).toBe('openai/gpt-oss-120b');
+  });
 });

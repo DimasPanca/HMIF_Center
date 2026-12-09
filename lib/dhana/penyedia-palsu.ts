@@ -98,10 +98,23 @@ function balas(teks: string): string {
   return JSON.stringify({ jenis: 'jawaban', teks: 'Halo dari penyedia palsu.' });
 }
 
+export const DRAF_LOMBA_PALSU = {
+  nama: 'Lomba Poster Palsu Uji',
+  penyelenggara: 'Universitas Uji',
+  bidang: 'Desain grafis',
+  kategori: 'Nasional',
+  tenggat: '2027-01-20',
+  tenggat_teks: '20 Januari 2027',
+  tautan: 'https://lomba-uji.example/daftar',
+  keterangan: 'Hadiah total Rp5 juta. Gratis biaya pendaftaran.',
+};
+
 export const penyediaPalsu: Penyedia = {
   nama: 'palsu',
   tersedia: palsuAktif,
-  async tanya(_sistem, pesan) {
+  async tanya(sistem, pesan) {
+    // Info lomba hybrid (ADR-082): draf tetap untuk e2e.
+    if (sistem.includes('EKSTRAK_LOMBA')) return { status: 200, jawaban: JSON.stringify(DRAF_LOMBA_PALSU) };
     const terakhir = [...pesan].reverse().find((p) => p.peran === 'pengguna')?.teks ?? '';
     return { status: 200, jawaban: balas(terakhir) };
   },

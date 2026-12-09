@@ -13,6 +13,7 @@ import {
   Plus,
   Radar,
   ScanSearch,
+  Sparkles,
   Trophy,
   Trash2,
   X,
@@ -41,7 +42,10 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
+import type { DrafLomba } from '@/lib/radar/urai-ekstrak';
+
 import { panggil } from './aksi';
+import { DialogEkstrakLomba } from './DialogEkstrakLomba';
 
 interface Validasi {
   putusan: 'LULUS' | 'PERLU_CEK_MANUAL' | 'DITOLAK';
@@ -106,10 +110,13 @@ const KOSONG = {
 export function FormLomba({
   jenis,
   awal,
+  isian,
   onTutup,
 }: {
   jenis: string;
   awal: LombaTampil | null | 'baru';
+  /** Draf dari poster/link yang dibaca AI (ADR-082); hanya untuk lomba baru. */
+  isian?: DrafLomba | null;
   onTutup: (tersimpan: boolean) => void;
 }) {
   const id = useId();
@@ -117,7 +124,9 @@ export function FormLomba({
   const [nilai, setNilai] = useState(() =>
     sunting
       ? { ...KOSONG, ...sunting, tenggat: sunting.tenggat ?? '' }
-      : { ...KOSONG, kategori: jenis === 'NON_AKADEMIK' ? 'Regional' : KOSONG.kategori },
+      : isian
+        ? { ...KOSONG, ...isian }
+        : { ...KOSONG, kategori: jenis === 'NON_AKADEMIK' ? 'Regional' : KOSONG.kategori },
   );
   const [proses, setProses] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
@@ -165,6 +174,12 @@ export function FormLomba({
               Tautan wajib halaman resmi pendaftaran supaya bisa dicek ulang.
             </DialogDescription>
           </DialogHeader>
+          {isian && !sunting ? (
+            <p role="status" className="rounded-md bg-subtle px-3 py-2 text-[13px] text-secondary" data-testid="lomba-isian-ai">
+              <Sparkles aria-hidden="true" className="mr-1 inline size-4 align-[-3px]" />
+              Diisi AI dari poster/link. Cek nama, tenggat, dan link daftar sebelum menyimpan.
+            </p>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               {kolom('nama', 'Nama kegiatan', {
@@ -294,6 +309,8 @@ export function PanelLomba({
 }) {
   const router = useRouter();
   const [form, setForm] = useState<LombaTampil | null | 'baru'>(null);
+  const [isian, setIsian] = useState<DrafLomba | null>(null);
+  const [ekstrak, setEkstrak] = useState(false);
   const [sibuk, setSibuk] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
 
@@ -372,7 +389,24 @@ export function PanelLomba({
                 <Radar aria-hidden="true" />
                 Cari lomba terbaru
               </Button>
-              <Button size="sm" onClick={() => setForm('baru')} data-testid="lomba-tambah">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setEkstrak(true)}
+                title="Unggah poster atau tempel link Instagram, AI mengisi form-nya"
+                data-testid="lomba-ekstrak"
+              >
+                <Sparkles aria-hidden="true" />
+                Dari poster / link
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setIsian(null);
+                  setForm('baru');
+                }}
+                data-testid="lomba-tambah"
+              >
                 <Plus aria-hidden="true" />
                 Tambah lomba
               </Button>
@@ -542,9 +576,22 @@ export function PanelLomba({
         <FormLomba
           jenis={jenis}
           awal={form}
+          isian={isian}
           onTutup={(tersimpan) => {
             setForm(null);
+            setIsian(null);
             if (tersimpan) router.refresh();
+          }}
+        />
+      ) : null}
+      {ekstrak ? (
+        <DialogEkstrakLomba
+          jenis={jenis}
+          onTutup={() => setEkstrak(false)}
+          onHasil={(draf) => {
+            setEkstrak(false);
+            setIsian(draf);
+            setForm('baru');
           }}
         />
       ) : null}
