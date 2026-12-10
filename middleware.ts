@@ -113,6 +113,11 @@ const RUTE_PUBLIK = [
   '/api/prestasi',
   // Berkas bucket publik (avatar, stempel; ADR-078). Rutenya sendiri menolak key privat.
   '/api/berkas-publik',
+  // Rapat Daring (ADR-084): tamu tanpa akun bergabung lewat tautan. Setiap handler /api/rapat menentukan
+  // pemanggilnya sendiri (sesi pengurus, atau cookie tamu yang hanya sah untuk rapat itu); membuat rapat tetap
+  // menuntut sesi. Halaman /rapat untuk pengurus tetap di balik sesi.
+  '/gabung',
+  '/api/rapat',
 ];
 
 /**

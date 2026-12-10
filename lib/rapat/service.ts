@@ -489,3 +489,30 @@ export async function tambahTranskrip(
     SELECT ${r.id}::uuid, ${saya.id}::uuid, t, w::timestamptz FROM unnest(${teks}::text[], ${waktu}::text[]) AS u(t, w)`;
   return { ok: true, nilai: { disimpan: n } };
 }
+
+/** Data SFU pemanggil: sesi medianya sendiri dan sesi peserta MASUK lain di rapat yang sama. */
+export async function infoSfu(
+  tx: TxKlien,
+  pemanggil: Pemanggil,
+  kode: string,
+): Promise<HasilRapat<{ pesertaId: string; sesiSaya: string | null; sesiSah: string[] }>> {
+  const r = await rapatDariKode(tx, kode);
+  if (!r) return gagalRapat('TIDAK_DITEMUKAN', 'Rapat tidak ditemukan.');
+  if (r.status === 'SELESAI') return gagalRapat('SELESAI', 'Rapat telah berakhir.');
+  const saya = await pesertaPemanggil(tx, pemanggil, r.id);
+  if (!saya || saya.status !== 'MASUK') return gagalRapat('BELUM_MASUK', 'Anda belum masuk rapat ini.');
+  const rows = await tx.$queryRaw<{ id: string; sesi_sfu: string | null }[]>`
+    SELECT id::text, sesi_sfu FROM rapat_peserta WHERE rapat_id = ${r.id}::uuid AND status = 'MASUK' AND sesi_sfu IS NOT NULL`;
+  return {
+    ok: true,
+    nilai: {
+      pesertaId: saya.id,
+      sesiSaya: rows.find((x) => x.id === saya.id)?.sesi_sfu ?? null,
+      sesiSah: rows.filter((x) => x.id !== saya.id).map((x) => x.sesi_sfu!),
+    },
+  };
+}
+
+export async function setelSesiSfu(tx: TxKlien, pesertaId: string, sesi: string): Promise<void> {
+  await tx.$executeRaw`UPDATE rapat_peserta SET sesi_sfu = ${sesi}, trek = '[]'::jsonb WHERE id = ${pesertaId}::uuid`;
+}
