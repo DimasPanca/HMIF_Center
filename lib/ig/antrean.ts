@@ -219,15 +219,17 @@ type BarisAntre = {
   percobaan: number;
 };
 
-export async function klaimBerikut(terbaruDulu: boolean): Promise<PosAntre | null> {
+/** `kecuali`: postingan yang sudah dicoba di jalan ini (tidak diklaim ulang dalam jalan yang sama). */
+export async function klaimBerikut(terbaruDulu: boolean, kecuali: readonly string[] = []): Promise<PosAntre | null> {
+  const lewati = [...kecuali];
   const baris = terbaruDulu
     ? await db.$queryRaw<BarisAntre[]>`
         UPDATE ig_antrean SET status = 'DIPROSES', diklaim_pada = now(), percobaan = percobaan + 1
-        WHERE kode = (SELECT kode FROM ig_antrean WHERE status = 'ANTRE' ORDER BY waktu_pos DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
+        WHERE kode = (SELECT kode FROM ig_antrean WHERE status = 'ANTRE' AND kode <> ALL(${lewati}::text[]) ORDER BY waktu_pos DESC LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING kode, media_id, akun, permalink, waktu_pos, caption, media, hash_caption, percobaan`
     : await db.$queryRaw<BarisAntre[]>`
         UPDATE ig_antrean SET status = 'DIPROSES', diklaim_pada = now(), percobaan = percobaan + 1
-        WHERE kode = (SELECT kode FROM ig_antrean WHERE status = 'ANTRE' ORDER BY waktu_pos ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
+        WHERE kode = (SELECT kode FROM ig_antrean WHERE status = 'ANTRE' AND kode <> ALL(${lewati}::text[]) ORDER BY waktu_pos ASC LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING kode, media_id, akun, permalink, waktu_pos, caption, media, hash_caption, percobaan`;
   const b = baris[0];
   if (!b) return null;

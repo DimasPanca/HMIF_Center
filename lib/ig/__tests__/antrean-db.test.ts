@@ -29,8 +29,8 @@ describe.skipIf(!adaDb)('antrean Instagram', { timeout: 60_000 }, () => {
     await db.$executeRaw`DELETE FROM ig_akun_sumber WHERE username = ${AKUN}`;
     await db.$executeRaw`UPDATE ig_status SET berjalan_sejak = NULL, jeda_sampai = NULL WHERE id = 1`;
   };
-  beforeEach(bersih);
-  afterAll(bersih);
+  beforeEach(bersih, 60_000);
+  afterAll(bersih, 60_000);
 
   it('kunci: hanya satu pemegang; kunci basi > 10 menit bisa diambil', async () => {
     const { db } = await import('@/lib/db/client');
@@ -67,6 +67,9 @@ describe.skipIf(!adaDb)('antrean Instagram', { timeout: 60_000 }, () => {
     expect(new Set([x!.kode, y!.kode])).toEqual(new Set(['UJI_LAMA', 'UJI_TENGAH']));
     expect(await a.klaimBerikut(false)).toBeNull();
     expect(x!.percobaan).toBe(1);
+    await a.gagalkan('UJI_LAMA', 'uji');
+    expect(await a.klaimBerikut(false, ['UJI_LAMA'])).toBeNull();
+    expect((await a.klaimBerikut(false))!.kode).toBe('UJI_LAMA');
     expect(x!.gambar).toEqual(['https://cdn.example/a.jpg']);
   });
 
