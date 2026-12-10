@@ -182,11 +182,22 @@ export async function gabungTamu(
   return { ok: true, nilai: { peserta_id: p!.id, token } };
 }
 
-export async function pemanggilTamu(tx: TxKlien, kode: string, token: string): Promise<Pemanggil | null> {
+/**
+ * Cookie tamu → pemanggil. Hanya sah untuk rapat AKTIF; `bolehSelesai` khusus pembacaan keadaan, supaya tamu yang
+ * masih membuka halaman tahu rapat sudah berakhir (keadaan peserta KELUAR tidak membuka daftar apa pun).
+ */
+export async function pemanggilTamu(
+  tx: TxKlien,
+  kode: string,
+  token: string,
+  opsi: { bolehSelesai?: boolean } = {},
+): Promise<Pemanggil | null> {
   if (!token) return null;
+  const bolehSelesai = opsi.bolehSelesai === true;
   const [p] = await tx.$queryRaw<{ id: string; rapat_id: string }[]>`
     SELECT p.id::text, p.rapat_id::text FROM rapat_peserta p JOIN rapat r ON r.id = p.rapat_id
-    WHERE r.kode = ${kode} AND r.status = 'AKTIF' AND p.tamu_token_hash = ${hashToken(token)} AND p.status <> 'DITOLAK'`;
+    WHERE r.kode = ${kode} AND (r.status = 'AKTIF' OR ${bolehSelesai}) AND p.tamu_token_hash = ${hashToken(token)}
+      AND p.status <> 'DITOLAK'`;
   return p ? { jenis: 'TAMU', pesertaId: p.id, rapatId: p.rapat_id } : null;
 }
 
@@ -515,4 +526,28 @@ export async function infoSfu(
 
 export async function setelSesiSfu(tx: TxKlien, pesertaId: string, sesi: string): Promise<void> {
   await tx.$executeRaw`UPDATE rapat_peserta SET sesi_sfu = ${sesi}, trek = '[]'::jsonb WHERE id = ${pesertaId}::uuid`;
+}
+
+export interface RingkasRapat {
+  kode: string;
+  judul: string;
+  status: 'AKTIF' | 'SELESAI';
+  mulai_pada: string;
+  selesai_pada: string | null;
+  pembuat: string;
+  jumlah_masuk: number;
+  jumlah_hadir: number;
+}
+
+/** Rapat periode aktif: yang sedang berlangsung dulu, lalu 30 terakhir. */
+export async function daftarRapat(tx: TxKlien, periodeId: string): Promise<RingkasRapat[]> {
+  const rows = await tx.$queryRaw<(Omit<RingkasRapat, 'mulai_pada' | 'selesai_pada'> & { mulai_pada: Date; selesai_pada: Date | null })[]>`
+    SELECT r.kode, r.judul, r.status, r.mulai_pada, r.selesai_pada, u.nama_lengkap AS pembuat,
+      (SELECT count(*)::int FROM rapat_peserta p WHERE p.rapat_id = r.id AND p.status = 'MASUK') AS jumlah_masuk,
+      (SELECT count(*)::int FROM rapat_peserta p WHERE p.rapat_id = r.id AND p.masuk_pada IS NOT NULL) AS jumlah_hadir
+    FROM rapat r JOIN app_user u ON u.id = r.dibuat_oleh
+    WHERE r.periode_id = ${periodeId}::uuid
+    ORDER BY (r.status = 'AKTIF') DESC, r.mulai_pada DESC
+    LIMIT 30`;
+  return rows.map((r) => ({ ...r, mulai_pada: r.mulai_pada.toISOString(), selesai_pada: r.selesai_pada?.toISOString() ?? null }));
 }

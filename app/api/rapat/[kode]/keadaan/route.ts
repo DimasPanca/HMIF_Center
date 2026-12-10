@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request, { params }: { params: Promise<{ kode: string }> }) {
   const { kode } = await params;
   if (!kodeSah(kode)) return kodeTakDikenal();
-  const p = await pemanggilRapat(kode);
+  const p = await pemanggilRapat(kode, { baca: true });
   if (!p) return tanpaPemanggil();
   const url = new URL(req.url);
   const kursor = url.searchParams.get('kursor');

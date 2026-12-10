@@ -1,7 +1,7 @@
 /**
  * Rapat Daring (ADR-084) — aksi rapat terhadap DB uji: chat, reaksi, hak host, lobi, tangan, voting, transkrip.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { nomorTangan } from '../aturan';
 import type { KeadaanRapat } from '../skema';
@@ -25,6 +25,13 @@ describe.skipIf(!adaDb)('aksi rapat daring', () => {
     for (const i of [0, 1, 2]) await jalan((tx) => s.masukPengurus(tx, konteksUji(p, i), kode));
   }, 90_000);
   afterAll(async () => bereskan(p), 60_000);
+  // Peserta sungguhan mengecek berkala; tanpa ini, DB uji yang lambat membuat peserta fixture melewati batas 25 detik
+  // dan ditandai KELUAR oleh `keadaan` milik peserta lain.
+  beforeEach(async () => {
+    await jalan((tx) => tx.$executeRaw`
+      UPDATE rapat_peserta SET terakhir_aktif = now()
+      WHERE status = 'MASUK' AND rapat_id = (SELECT id FROM rapat WHERE kode = ${kode})`);
+  }, 60_000);
 
   const aksi = async (i: number, input: unknown) => {
     const s = await import('../service');
@@ -80,6 +87,21 @@ describe.skipIf(!adaDb)('aksi rapat daring', () => {
     expect(nomorTangan(k.peserta!, id('Uji Aksi 3'))).toBe(2);
     await aksi(1, { jenis: 'tangan', naik: false });
     expect(nomorTangan((await keadaan(0)).peserta!, id('Uji Aksi 3'))).toBe(1);
+  }, 60_000);
+
+  it('pilihan tamu terlihat oleh host yang mengecek dengan kursor', async () => {
+    const s = await import('../service');
+    const g = await jalan((tx) => s.gabungTamu(tx, kode, { nama: 'Tamu Pemilih' }));
+    if (!g.ok) throw new Error(g.pesan);
+    await aksi(0, { jenis: 'izinkan', peserta_id: g.nilai.peserta_id });
+    const tamu = (await jalan((tx) => s.pemanggilTamu(tx, kode, g.nilai.token)))!;
+    const buat = await aksi(0, { jenis: 'voting_buat', pertanyaan: 'Tamu ikut?', opsi: ['Ya', 'Tidak'] });
+    if (!buat.ok) throw new Error(buat.pesan);
+    const v = buat.nilai.voting!.at(-1)!;
+    const pilih = await jalan((tx) => s.aksi(tx, tamu, kode, { jenis: 'voting_pilih', voting_id: v.id, opsi: 0 }));
+    expect(pilih).toMatchObject({ ok: true });
+    const k = await jalan((tx) => s.keadaan(tx, pengurus(konteksUji(p, 0)), kode, buat.nilai.kursor, false));
+    expect(k.ok && k.nilai.voting?.find((x) => x.id === v.id)?.jumlah).toEqual([1, 0]);
   }, 60_000);
 
   it('voting: pilih, ganti pilihan, tutup', async () => {

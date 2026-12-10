@@ -45,6 +45,7 @@ import {
   type LucideProps,
   UserCog,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 
@@ -136,6 +137,7 @@ const IKON: Record<IkonMenu, ComponentType<LucideProps>> = {
   template: LayoutTemplate,
   bug: Bug,
   ruang: LayoutGrid,
+  rapat: Video,
 };
 
 /**

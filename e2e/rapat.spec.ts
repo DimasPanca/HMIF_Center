@@ -1,0 +1,122 @@
+/**
+ * Gate ADR-084: Rapat Daring — sinyal tanpa media (SFU palsu).
+ *
+ *   RAPAT_SFU=palsu DHANA_PENYEDIA=palsu npm run uji -- npm run test:e2e -- rapat
+ *
+ * Host (pengurus sementara) membuat rapat → tamu membuka /gabung/<kode> dan menunggu → host mengizinkan → chat,
+ * angkat tangan, voting → host mengakhiri → tamu melihat rapat berakhir. Menolak database produksi.
+ */
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { expect, type Page, test } from '@playwright/test';
+import postgres from 'postgres';
+
+import { hashSandi } from '../lib/auth/sandi';
+import { PASSWORD_UJI } from './fixtures/akun';
+
+test.describe.configure({ mode: 'serial', timeout: 240_000 });
+
+// Server dev mengompilasi route saat pertama dipanggil dan DB uji bisa lambat; pengecekan berkala tiap 2,5 detik.
+const TUNGGU = { timeout: 45_000 };
+
+function bacaKoneksi(): string {
+  const env: Record<string, string> = {};
+  const berkas = path.resolve('.env.local');
+  if (fs.existsSync(berkas)) {
+    for (const b of fs.readFileSync(berkas, 'utf8').split(/\r?\n/)) {
+      const i = b.indexOf('=');
+      if (i > 0 && !b.trimStart().startsWith('#')) env[b.slice(0, i).trim()] = b.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+    }
+  }
+  const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? env.DIRECT_URL ?? env.DATABASE_URL;
+  if (!url) throw new Error('Gate rapat butuh DIRECT_URL/DATABASE_URL.');
+  return url;
+}
+
+let sql: ReturnType<typeof postgres>;
+const nim = `33394${Date.now().toString().slice(-5)}`;
+let userId = '';
+let kode = '';
+
+test.beforeAll(async () => {
+  test.skip(process.env.RAPAT_SFU !== 'palsu', 'Gate ini butuh RAPAT_SFU=palsu (rapat tanpa media).');
+  test.skip(test.info().project.name === 'mobile', 'Dua konteks peramban: desktop saja.');
+  sql = postgres(bacaKoneksi(), { ssl: 'require', max: 1, idle_timeout: 20, onnotice: () => {} });
+  const [db] = await sql<{ d: string }[]>`SELECT current_database()::text AS d`;
+  if (db!.d === 'neondb') throw new Error('DITOLAK: gate ini menulis data uji; jalankan lewat `npm run uji --`.');
+  const [periode] = await sql<{ id: string }[]>`SELECT id::text FROM periode WHERE status = 'AKTIF' LIMIT 1`;
+  const [dept] = await sql<{ id: string }[]>`SELECT id::text FROM departemen WHERE kode = 'INT' LIMIT 1`;
+  userId = randomUUID();
+  await sql`INSERT INTO app_user (id, nama_lengkap, nim, email, is_active) VALUES (${userId}::uuid, ${`Host Rapat ${nim}`}, ${nim}, ${`${nim}@uji.test`}, true)`;
+  await sql`INSERT INTO user_role (user_id, periode_id, role, departemen_id) VALUES (${userId}::uuid, ${periode!.id}::uuid, 'ANGGOTA', ${dept!.id}::uuid)`;
+  await sql`INSERT INTO kredensial (user_id, password_hash) VALUES (${userId}::uuid, ${await hashSandi(PASSWORD_UJI)})`;
+});
+
+test.afterAll(async () => {
+  if (!sql) return;
+  if (userId) {
+    await sql`DELETE FROM rapat WHERE dibuat_oleh = ${userId}::uuid`;
+    await sql`DELETE FROM sesi_login WHERE user_id = ${userId}::uuid`;
+    await sql`UPDATE app_user SET is_active = false WHERE id = ${userId}::uuid`;
+  }
+  await sql.end();
+});
+
+async function masuk(page: Page) {
+  await page.goto('/login', { waitUntil: 'load' });
+  await page.getByLabel(/nim atau email/i).fill(nim);
+  await page.getByLabel(/password|kata sandi/i).fill(PASSWORD_UJI);
+  await page.getByRole('button', { name: /masuk|login/i }).click();
+  await page.waitForURL((x) => !x.pathname.startsWith('/login'), { timeout: 60_000 });
+}
+
+test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakhiri', async ({ page, browser }) => {
+  await masuk(page);
+  await page.goto('/rapat');
+  await page.getByTestId('rapat-buat').click();
+  await page.getByLabel('Judul rapat').fill('Rapat Uji E2E');
+  await page.getByRole('button', { name: 'Buat rapat' }).click();
+  await page.waitForURL(/\/rapat\/hmf-[a-z2-9]{4}-[a-z2-9]{2}$/, { timeout: 30_000 });
+  kode = new URL(page.url()).pathname.split('/').pop()!;
+  await page.getByTestId('rapat-masuk').click();
+  await expect(page.getByTestId('rapat-ruang')).toBeVisible(TUNGGU);
+
+  const konteksTamu = await browser.newContext();
+  const tamu = await konteksTamu.newPage();
+  await tamu.goto(`/gabung/${kode}`);
+  await tamu.getByLabel('Nama Anda').fill('Tamu Uji');
+  await tamu.getByRole('button', { name: 'Gabung' }).click();
+  await expect(tamu.getByTestId('rapat-lobi')).toContainText('Menunggu diizinkan host', TUNGGU);
+
+  await page.getByRole('tab', { name: /Ruang tunggu/ }).click();
+  await page.getByRole('button', { name: 'Izinkan Tamu Uji' }).click(TUNGGU);
+  await expect(tamu.getByTestId('rapat-ruang')).toBeVisible(TUNGGU);
+
+  await tamu.getByRole('tab', { name: 'Chat' }).click();
+  await tamu.getByLabel('Tulis pesan').fill('halo host');
+  await tamu.getByRole('button', { name: 'Kirim' }).click();
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(page.getByTestId('rapat-chat')).toContainText('halo host', TUNGGU);
+
+  await tamu.getByRole('button', { name: 'Angkat tangan' }).click();
+  await page.getByRole('tab', { name: 'Peserta' }).click();
+  await expect(page.getByTestId('rapat-antrean-tangan')).toContainText('Tamu Uji (1)', TUNGGU);
+
+  await page.getByRole('button', { name: 'Voting' }).click();
+  await page.getByLabel('Pertanyaan').fill('Setuju jadwal baru?');
+  await page.getByLabel('Opsi 1').fill('Ya');
+  await page.getByLabel('Opsi 2').fill('Tidak');
+  await page.getByRole('button', { name: 'Mulai voting' }).click();
+  const votingTamu = tamu.getByTestId('rapat-voting');
+  await expect(votingTamu).toContainText('Setuju jadwal baru?', TUNGGU);
+  await votingTamu.getByRole('button', { name: /^Ya/ }).click();
+  await expect(votingTamu).toContainText('Ya · 1', TUNGGU);
+  await expect(page.getByTestId('rapat-voting')).toContainText('Ya · 1', TUNGGU);
+
+  await page.getByRole('button', { name: 'Akhiri' }).click();
+  await page.getByRole('button', { name: 'Akhiri rapat' }).click();
+  await expect(tamu.getByText('Rapat telah berakhir')).toBeVisible(TUNGGU);
+  await konteksTamu.close();
+});

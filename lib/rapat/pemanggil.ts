@@ -40,12 +40,13 @@ export async function konteksAktif(): Promise<Konteks | null> {
   return k?.sesi.isActive ? k : null;
 }
 
-export async function pemanggilRapat(kode: string): Promise<Pemanggil | null> {
+/** `baca`: hanya untuk GET keadaan — cookie tamu tetap dikenali setelah rapat selesai agar halaman tamu tahu. */
+export async function pemanggilRapat(kode: string, opsi: { baca?: boolean } = {}): Promise<Pemanggil | null> {
   const k = await konteksAktif();
   if (k) return { jenis: 'PENGURUS', konteks: k };
   const token = uraiCookieTamu((await cookies()).get(NAMA_COOKIE_TAMU)?.value, kode);
   if (!token) return null;
-  return withServiceContext((tx) => pemanggilTamu(tx, kode, token));
+  return withServiceContext((tx) => pemanggilTamu(tx, kode, token, { bolehSelesai: opsi.baca === true }));
 }
 
 /** Transaksi untuk pemanggil: pengurus tercatat di audit sebagai pelaku, tamu sebagai sistem. */

@@ -90,3 +90,22 @@ describe('menu Formulir (ADR-038)', () => {
     expect(hrefAktif('/form/template/baru', menu)).toBe('/form/template');
   });
 });
+
+describe('Rapat Daring (ADR-084)', () => {
+  const PERAN = ['ADMIN', 'KETUA', 'WAKIL', 'SEKUM', 'BENDUM', 'KADEPT', 'ANGGOTA', 'BPH'] as const;
+  it('setiap peran melihat Rapat Daring tepat setelah Beranda', () => {
+    for (const r of PERAN) {
+      const m = susunMenu([r], { kodeDepartemen: ['EKS'], panitia: false });
+      expect(m.slice(0, 2).map((g) => [g.slug, g.href]), r).toEqual([
+        ['beranda', '/'],
+        ['rapat', '/rapat'],
+      ]);
+    }
+  });
+  it('tanpa peran tidak ada menu rapat; halaman rapat menyalakan grupnya', () => {
+    expect(susunMenu([], tanpa).some((g) => g.slug === 'rapat')).toBe(false);
+    const m = susunMenu(['ANGGOTA'], { kodeDepartemen: ['EKS'], panitia: false });
+    const rapat = m.find((g) => g.slug === 'rapat')!;
+    expect(grupAktif('/rapat/hmf-aaaa-aa', rapat, hrefAktif('/rapat/hmf-aaaa-aa', m))).toBe(true);
+  });
+});

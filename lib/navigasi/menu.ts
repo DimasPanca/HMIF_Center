@@ -16,6 +16,7 @@ import { can, type Permission, type RoleCode } from '@/lib/auth/permissions';
 
 export type SlugMenu =
   | 'beranda'
+  | 'rapat'
   | 'proker'
   | 'acara'
   | 'formulir'
@@ -58,7 +59,8 @@ export type IkonMenu =
   | 'formulir'
   | 'template'
   | 'bug'
-  | 'ruang';
+  | 'ruang'
+  | 'rapat';
 
 export interface ItemMenu {
   label: string;
@@ -120,6 +122,8 @@ function akses(
 /** Mode tiap grup — sama untuk semua peran; ditentukan matriks permission. */
 const MODE: Record<SlugMenu, (roles: readonly RoleCode[]) => ModeMenu | null> = {
   beranda: () => 'penuh',
+  // Rapat Daring (ADR-084): semua pengurus periode aktif boleh membuat & ikut rapat.
+  rapat: () => 'penuh',
   proker: (r) => akses(r, 'proker.read', ['proker.create', 'proker.approve']),
   acara: (r) =>
     akses(r, 'kepanitiaan.read', [
@@ -478,8 +482,14 @@ export function susunMenu(roles: readonly RoleCode[], fakta: FaktaMenu): GrupMen
       for (const it of g.items) if (!ada.items.some((x) => x.href === it.href)) ada.items.push(it);
     }
   }
+  // Rapat Daring (ADR-084) untuk setiap pengurus, tepat setelah Beranda.
+  const urutan = [...peta.values()];
+  if (roles.length > 0) {
+    const i = urutan.findIndex((g) => g.slug === 'beranda');
+    urutan.splice(i + 1, 0, { slug: 'rapat', label: 'Rapat Daring', href: '/rapat', ikon: 'rapat', items: [] });
+  }
   const hasil: GrupMenu[] = [];
-  for (const g of peta.values()) {
+  for (const g of urutan) {
     const mode = MODE[g.slug](roles);
     if (!mode) continue;
     const items: ItemMenu[] = g.items
@@ -517,6 +527,7 @@ export function susunMenu(roles: readonly RoleCode[], fakta: FaktaMenu): GrupMen
 
 const AWALAN_GRUP: Record<SlugMenu, readonly string[]> = {
   beranda: [],
+  rapat: ['/rapat'],
   proker: ['/proker'],
   acara: ['/acara'],
   formulir: ['/form'],

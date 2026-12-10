@@ -124,6 +124,13 @@ describe.skipIf(!adaDb)('layanan inti rapat daring', () => {
     expect(a!.perkiraan_panggilan).toBeGreaterThanOrEqual(240);
     const masukLagi = await jalan((tx) => s.masukPengurus(tx, kHost, kode));
     expect(masukLagi).toMatchObject({ ok: false, kode: 'SELESAI' });
+
+    // Tamu yang masih di halaman rapat harus bisa membaca bahwa rapat selesai, tetapi tidak bisa beraksi lagi.
+    expect(await jalan((tx) => s.pemanggilTamu(tx, kode, g.nilai.token))).toBeNull();
+    const baca = await jalan((tx) => s.pemanggilTamu(tx, kode, g.nilai.token, { bolehSelesai: true }));
+    expect(baca).toMatchObject({ jenis: 'TAMU', pesertaId: g.nilai.peserta_id });
+    const kTamu = await jalan((tx) => s.keadaan(tx, baca!, kode, null, false));
+    expect(kTamu).toMatchObject({ ok: true, nilai: { rapat: { status: 'SELESAI' }, peserta: null } });
   }, 60_000);
 
   it('rapat penuh menolak peserta ke-101', async () => {
