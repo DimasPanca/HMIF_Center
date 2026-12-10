@@ -94,7 +94,12 @@ export async function panggilSfu(sesiSaya: string | null, op: OpSfu, ambil: type
       signal: AbortSignal.timeout(BATAS_WAKTU_MS),
     });
     const data: unknown = await res.json().catch(() => null);
-    if (!res.ok) return { ok: false, status: 502, pesan: 'Server video sedang bermasalah. Coba lagi.' };
+    if (!res.ok) {
+      // Alasan dari Cloudflare hanya ke log server (tanpa SDP/token), bukan ke peramban.
+      const e = (data ?? {}) as { errorCode?: unknown; errorDescription?: unknown };
+      console.warn(`[rapat/sfu] ${op.op} ditolak Cloudflare ${res.status}: ${String(e.errorCode ?? '-')} ${String(e.errorDescription ?? '').slice(0, 200)}`);
+      return { ok: false, status: 502, pesan: 'Server video sedang bermasalah. Coba lagi.' };
+    }
     return { ok: true, data };
   } catch {
     return { ok: false, status: 504, pesan: 'Server video tidak menjawab. Coba lagi.' };

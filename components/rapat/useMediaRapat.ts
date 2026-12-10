@@ -7,11 +7,14 @@
  * bukan saat masuk): `audio`, `video` (simulcast h/l), `layar`. Mematikan mic = `enabled=false`; mematikan kamera/layar
  * = `replaceTrack(null)` supaya lampu kamera padam tanpa renegosiasi. Trek remote ditarik/dilepas mengikuti
  * `rencanaTarik` (audio semua, video hanya halaman aktif). Semua operasi SFU diantrekan satu per satu.
+ * Sesi SFU + RTCPeerConnection dibuat saat PERTAMA dibutuhkan (terbit atau tarik), bukan saat masuk: sesi Cloudflare
+ * yang tidak segera tersambung dianggap putus (410 "Session appears to be disconnected"), sehingga peserta yang masuk
+ * tanpa kamera/mic lalu menarik trek orang lain akan ditolak.
  * Mode palsu (`RAPAT_SFU=palsu`): tidak ada koneksi; tombol hanya mengubah status perangkat.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { kunciTrek, rencanaTarik } from '@/lib/rapat/aturan';
+import { hasilTarik, kunciTrek, rencanaTarik, type TrekJawabanSfu } from '@/lib/rapat/aturan';
 import type { PesertaRapat, TrekPeserta } from '@/lib/rapat/skema';
 
 import type { AksiMasukan } from './useSaluranRapat';
@@ -27,7 +30,7 @@ type JawabanSfu = {
   iceServers?: RTCIceServer[];
   sessionDescription?: RTCSessionDescriptionInit;
   requiresImmediateRenegotiation?: boolean;
-  tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; error?: unknown }>;
+  tracks?: TrekJawabanSfu[];
 };
 
 export interface MediaRapat {
@@ -75,6 +78,8 @@ export function useMediaRapat(
   const ditarik = useRef(new Set<string>());
   const status = useRef({ mic: false, kamera: false, layar: false });
   const awalDipakai = useRef(false);
+  /** Naik setiap koneksi dibongkar; operasi yang dimulai pada generasi lama tidak boleh memasang koneksi baru. */
+  const generasi = useRef(0);
   const kirimRef = useRef(kirim);
   kirimRef.current = kirim;
 
@@ -105,26 +110,32 @@ export function useMediaRapat(
   }, []);
 
   // ---- Sesi & koneksi -------------------------------------------------------------------------------------------
+  /** Buat sesi SFU + koneksi bila belum ada. Dipanggil di dalam `antre`, tepat sebelum terbit/tarik pertama. */
+  const pastikanKoneksi = useCallback(async (): Promise<RTCPeerConnection> => {
+    if (pc.current && sesi.current) return pc.current;
+    const gen = generasi.current;
+    const d = await sfu({ op: 'sesi' });
+    if (gen !== generasi.current) throw new Error('Koneksi media sudah dibongkar.');
+    if (!d.sessionId) throw new Error('Server video tidak memberi sesi.');
+    const peta = midKunci.current;
+    const koneksi = new RTCPeerConnection({ iceServers: d.iceServers ?? [], bundlePolicy: 'max-bundle' });
+    koneksi.ontrack = (e) => {
+      const kunci = e.transceiver.mid ? peta.get(e.transceiver.mid) : undefined;
+      if (!kunci) return;
+      setAliranRemote((m) => new Map(m).set(kunci, new MediaStream([e.track])));
+    };
+    pc.current = koneksi;
+    sesi.current = d.sessionId;
+    return koneksi;
+  }, [sfu]);
+
   useEffect(() => {
     if (!aktif || palsu) return;
-    let batal = false;
     const ditarikSaatIni = ditarik.current;
     const peta = midKunci.current;
-    void antre(async () => {
-      const d = await sfu({ op: 'sesi' });
-      if (batal || !d.sessionId) return;
-      const koneksi = new RTCPeerConnection({ iceServers: d.iceServers ?? [], bundlePolicy: 'max-bundle' });
-      koneksi.ontrack = (e) => {
-        const kunci = e.transceiver.mid ? peta.get(e.transceiver.mid) : undefined;
-        if (!kunci) return;
-        setAliranRemote((m) => new Map(m).set(kunci, new MediaStream([e.track])));
-      };
-      pc.current = koneksi;
-      sesi.current = d.sessionId;
-      setSiapSfu(true);
-    }).catch(() => setGalatPerangkat('Server video tidak tersambung. Anda tetap bisa chat dan voting.'));
+    setSiapSfu(true);
     return () => {
-      batal = true;
+      generasi.current += 1;
       for (const s of Object.values(pengirim.current)) s?.track?.stop();
       pc.current?.close();
       pc.current = null;
@@ -143,14 +154,13 @@ export function useMediaRapat(
       setLayarState(false);
       awalDipakai.current = false;
     };
-  }, [aktif, palsu, antre, sfu]);
+  }, [aktif, palsu]);
 
   /** Terbitkan trek lokal baru ke SFU, lalu umumkan daftar trek ke peserta lain. */
   const terbitkan = useCallback(
     (nama: 'audio' | 'video' | 'layar', track: MediaStreamTrack) =>
       antre(async () => {
-        const k = pc.current;
-        if (!k || !sesi.current) throw new Error('Koneksi media belum siap.');
+        const k = await pastikanKoneksi();
         const tr = k.addTransceiver(track, { direction: 'sendonly', ...(nama === 'video' ? { sendEncodings: SIMULCAST } : {}) });
         const tawar = await k.createOffer();
         await k.setLocalDescription(tawar);
@@ -161,9 +171,11 @@ export function useMediaRapat(
           ...terbit.current.filter((t) => t.nama !== nama),
           { nama, jenis: nama, ...(nama === 'video' ? { rid: ['h', 'l'] } : {}) },
         ];
-        await kirimRef.current({ jenis: 'trek', sesi_sfu: sesi.current, trek: terbit.current });
+        const idSesi = sesi.current;
+        if (!idSesi) throw new Error('Koneksi media sudah dibongkar.');
+        await kirimRef.current({ jenis: 'trek', sesi_sfu: idSesi, trek: terbit.current });
       }),
-    [antre, sfu],
+    [antre, sfu, pastikanKoneksi],
   );
 
   const minta = useCallback(async (jenis: 'audio' | 'video'): Promise<MediaStreamTrack | null> => {
@@ -331,12 +343,11 @@ export function useMediaRapat(
 
     if (baru.length) {
       void antre(async () => {
-        const k = pc.current;
-        if (!k) return;
+        const k = await pastikanKoneksi();
         const d = await sfu({ op: 'trek', trek: baru.map((t) => ({ lokasi: 'remote', sesi: t.sesi, nama: t.nama, ...(t.rid ? { rid: t.rid } : {}) })) });
-        for (const t of d.tracks ?? []) {
-          if (t.mid && t.sessionId && t.trackName && !t.error) midKunci.current.set(t.mid, kunciTrek({ sesi: t.sessionId, nama: t.trackName }));
-        }
+        const h = hasilTarik(baru, d.tracks ?? []);
+        for (const [mid, kunci] of h.peta) midKunci.current.set(mid, kunci);
+        for (const kunci of h.gagal) ditarik.current.delete(kunci);
         if (d.requiresImmediateRenegotiation && d.sessionDescription) {
           await k.setRemoteDescription(d.sessionDescription);
           const jawab = await k.createAnswer();
@@ -348,7 +359,7 @@ export function useMediaRapat(
         for (const t of baru) ditarik.current.delete(kunciTrek(t));
       });
     }
-  }, [palsu, siapSfu, saya, peserta, halaman, antre, sfu]);
+  }, [palsu, siapSfu, saya, peserta, halaman, antre, sfu, pastikanKoneksi]);
 
   return { aliranLokal, aliranLayar, aliranRemote, mic, kamera, layar, setMic, setKamera, bagiLayar, galatPerangkat, palsu };
 }

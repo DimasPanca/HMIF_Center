@@ -117,3 +117,31 @@ export function rencanaTarik(o: {
   const rencana = new Set(tarik.map(kunciTrek));
   return { tarik, lepas: o.sudah.filter((k) => !rencana.has(k)) };
 }
+
+/** Satu entri `tracks` jawaban Cloudflare `tracks/new`; galat per trek ada di `errorCode`/`errorDescription`. */
+export interface TrekJawabanSfu {
+  mid?: string;
+  sessionId?: string;
+  trackName?: string;
+  errorCode?: string;
+  errorDescription?: string;
+}
+
+/**
+ * Pisahkan hasil tarik: trek sukses → pasangan [mid, kunci] untuk `ontrack`; trek bergalat atau tak dijawab → kunci yang
+ * harus dilupakan supaya dicoba lagi pada pembaruan berikutnya.
+ */
+export function hasilTarik(
+  diminta: Array<{ sesi: string; nama: string }>,
+  jawaban: TrekJawabanSfu[],
+): { peta: Array<[string, string]>; gagal: string[] } {
+  const peta: Array<[string, string]> = [];
+  const sukses = new Set<string>();
+  for (const t of jawaban) {
+    if (!t.mid || !t.sessionId || !t.trackName || t.errorCode) continue;
+    const kunci = kunciTrek({ sesi: t.sessionId, nama: t.trackName });
+    peta.push([t.mid, kunci]);
+    sukses.add(kunci);
+  }
+  return { peta, gagal: diminta.map(kunciTrek).filter((k) => !sukses.has(k)) };
+}

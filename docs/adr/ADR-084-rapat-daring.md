@@ -52,6 +52,9 @@ realtime.
   `rapat_transkrip`, `rapat_hasil`, dan kolom pemakaian kuota.
 - Ringkasan hanya dibuat saat rapat diakhiri atau diminta; menghentikan pencatatan di tengah rapat tidak
   langsung merangkum (menghemat kuota AI; transkrip tetap tersimpan).
-- Media nyata (kamera, suara, bagi layar) belum teruji otomatis: e2e memakai SFU palsu. Perlu uji manual
-  setelah pemilik memasang kunci Cloudflare.
+- Media nyata diuji `e2e/rapat-media.spec.ts` (Cloudflare sungguhan, kamera/mic palsu Chromium; jalan hanya bila
+  `CF_REALTIME_APP_*` diisi). Dua pelajaran dari uji pertama pemilik (2026-12-10): `Permissions-Policy` harus
+  `microphone=(self)`, dan sesi SFU dibuat saat pertama terbit/tarik, bukan saat masuk — sesi yang tidak segera
+  tersambung ditolak Cloudflare (410 "Session appears to be disconnected"). Bagi layar dan HP sungguhan tetap diuji
+  manual.
 - Tanpa kunci Cloudflare, halaman Rapat menampilkan "belum disiapkan Admin"; fitur lain tidak terdampak.

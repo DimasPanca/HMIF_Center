@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rencanaTarik, urutanGrid } from '../aturan';
+import { hasilTarik, rencanaTarik, urutanGrid } from '../aturan';
 import type { PesertaRapat } from '../skema';
 
 function orang(i: number, ubah: Partial<PesertaRapat> = {}): PesertaRapat {
@@ -91,5 +91,25 @@ describe('rencanaTarik', () => {
   it('kamera mati: video tidak ditarik walau treknya masih terdaftar', () => {
     const r = rencanaTarik({ saya: SAYA, peserta: [orang(0), orang(1, { kamera: false })], halaman: 1, sorot: null, sudah: [] });
     expect(video(r)).toEqual([]);
+  });
+});
+
+describe('hasilTarik', () => {
+  it('trek dengan errorCode Cloudflare dianggap gagal (dicoba lagi), bukan dipetakan ke mid', () => {
+    const diminta = [
+      { sesi: 's1', nama: 'video' },
+      { sesi: 's2', nama: 'audio' },
+    ];
+    const r = hasilTarik(diminta, [
+      { mid: '3', sessionId: 's1', trackName: 'video' },
+      { mid: '4', sessionId: 's2', trackName: 'audio', errorCode: 'not_found', errorDescription: 'Track not found' },
+    ]);
+    expect(r.peta).toEqual([['3', 's1/video']]);
+    expect(r.gagal).toEqual(['s2/audio']);
+  });
+
+  it('trek yang tidak dijawab sama sekali juga gagal', () => {
+    const r = hasilTarik([{ sesi: 's1', nama: 'video' }], []);
+    expect(r).toEqual({ peta: [], gagal: ['s1/video'] });
   });
 });

@@ -32,7 +32,9 @@ Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian s
   (`/api/rapat/[kode]/keadaan` + `/aksi`) dengan pengaman kuota Vercel. Notulensi otomatis: host
   **Mulai catat** → persetujuan peserta → Web Speech di peramban → `/transkrip`; saat diakhiri, ringkasan AI
   di latar (`after()`) → `/rapat/[kode]/hasil` → **Jadikan notulensi** (form terisi). Migrasi 068.
-  Uji: `RAPAT_SFU=palsu DHANA_PENYEDIA=palsu npm run uji -- npx playwright test e2e/rapat.spec.ts`.
+  Uji: `RAPAT_SFU=palsu DHANA_PENYEDIA=palsu npm run uji -- npx playwright test e2e/rapat.spec.ts`; media
+  sungguhan: `CF_REALTIME_APP_ID=… CF_REALTIME_APP_TOKEN=… npm run uji -- npx playwright test e2e/rapat-media.spec.ts`
+  (kunci jangan disimpan di berkas).
   Pemilik masih harus: akun Cloudflare, aplikasi Realtime SFU + kunci TURN, 4 env `CF_*` di Vercel,
   redeploy, lalu uji media nyata (kamera, suara, bagi layar) bersama.
 - **2026-12-10, impor caption Instagram (ADR-083):** skrip lokal `scripts/ig-lomba/ambil_ig.py`
