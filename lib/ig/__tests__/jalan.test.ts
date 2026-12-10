@@ -64,7 +64,7 @@ function tiruan(akun: Array<{ username: string; pertamaSelesai?: boolean; kursor
       return { ...b };
     }),
     selesaikan: vi.fn(async (kode: string, hasil: HasilPos, lombaId: string | null) => { Object.assign(baris.get(kode)!, { status: 'SELESAI', hasil, lombaId }); }),
-    gagalkan: vi.fn(async (kode: string) => { const b = baris.get(kode)!; b.status = b.percobaan >= 3 ? 'GAGAL' : 'ANTRE'; }),
+    gagalkan: vi.fn(async (kode: string, _g: string, permanen = false) => { const b = baris.get(kode)!; b.status = permanen || b.percobaan >= 3 ? 'GAGAL' : 'ANTRE'; }),
     kembarHash: vi.fn(async (hash: string, kecuali: string) => {
       const b = [...baris.values()].find((x) => x.status === 'SELESAI' && x.hashCaption === hash && x.kode !== kecuali);
       return b ? { kode: b.kode, lombaId: b.lombaId ?? null, hasil: b.hasil ?? null } : null;
@@ -194,6 +194,36 @@ describe('jalankanImporIg', () => {
     expect(Object.values(r.diproses).reduce((a, b) => a + b, 0)).toBeLessThan(2);
   });
 
+  it('sisa waktu < 60 dtk: postingan berikutnya tidak dimulai (review I-1)', async () => {
+    const t = tiruan();
+    await t.antrean.sisipkanPos('x', [pg('Y1')]);
+    let pertama = true;
+    const jam = () => { const d = new Date(SEKARANG.getTime() + (pertama ? 0 : 45_000)); pertama = false; return d; };
+    await jalankanImporIg({ pemicu: 'cron', batasDetik: 100 }, deps(t, { sekarang: jam }));
+    expect(t.antrean.klaimBerikut).not.toHaveBeenCalled();
+  });
+
+  it('poster tak bisa dibuka: postingan langsung GAGAL, proses berlanjut (review I-2)', async () => {
+    const t = tiruan();
+    await t.antrean.sisipkanPos('x', [pg('G1', 2), pg('G2', 1)]);
+    const ekstrak = vi.fn()
+      .mockResolvedValueOnce({ hasil: 'GAGAL_POSTER', panggilanAi: 1, pakaiVisi: true })
+      .mockResolvedValueOnce({ hasil: 'LOMBA', draf: DRAF, jenis: 'AKADEMIK', panggilanAi: 1, pakaiVisi: false });
+    const r = await jalankanImporIg({ pemicu: 'cron' }, deps(t, { ekstrakPos: ekstrak }));
+    expect(r.diproses).toMatchObject({ GAGAL: 1, LOMBA_BARU: 1 });
+    expect(t.baris.get('G1')!.status).toBe('GAGAL');
+    expect(t.antrean.gagalkan).toHaveBeenCalledWith('G1', expect.stringContaining('Poster'), true);
+  });
+
+  it('TUNDA: postingan kembali ke antrean untuk jalan berikutnya', async () => {
+    const t = tiruan();
+    await t.antrean.sisipkanPos('x', [pg('T9')]);
+    const r = await jalankanImporIg({ pemicu: 'cron' }, deps(t, { ekstrakPos: vi.fn(async (): Promise<HasilEkstrakPos> => ({ hasil: 'TUNDA', panggilanAi: 1, pakaiVisi: false })) }));
+    expect(t.baris.get('T9')!.status).toBe('ANTRE');
+    expect(t.antrean.gagalkan).toHaveBeenCalledWith('T9', expect.stringContaining('anggaran'));
+    expect(r.diproses.BUKAN_LOMBA).toBeUndefined();
+  });
+
   it('caption kembar postingan yang sudah selesai: REPOST tanpa AI', async () => {
     const t = tiruan();
     const ekstrak = vi.fn(async (): Promise<HasilEkstrakPos> => ({ hasil: 'LOMBA', draf: DRAF, jenis: 'AKADEMIK', panggilanAi: 1, pakaiVisi: false }));
@@ -223,6 +253,23 @@ describe('jalankanImporIg', () => {
     expect([...t.baris.values()].every((b) => b.status === 'ANTRE')).toBe(true);
   });
 
+  it('galat di luar pemrosesan postingan: ringkasan menyimpan galat, kunci dilepas (review M-2)', async () => {
+    const t = tiruan();
+    t.antrean.akunAktif.mockRejectedValueOnce(new Error('DB putus'));
+    await expect(jalankanImporIg({ pemicu: 'cron' }, deps(t))).rejects.toThrow('DB putus');
+    expect(t.antrean.lepasKunci).toHaveBeenCalledWith(expect.objectContaining({ galat: 'DB putus' }), false);
+  });
+
+  it('kunci sudah dipegang pemanggil (tombol): tidak diambil ulang (review M-4)', async () => {
+    const t = tiruan();
+    await t.antrean.ambilKunci();
+    t.antrean.ambilKunci.mockClear();
+    const r = await jalankanImporIg({ pemicu: 'tombol', kunciDipegang: true }, deps(t));
+    expect(r.dilewati).toBeUndefined();
+    expect(t.antrean.ambilKunci).not.toHaveBeenCalled();
+    expect(t.antrean.lepasKunci).toHaveBeenCalledOnce();
+  });
+
   it('galat tak terduga saat memproses: kunci tetap dilepas', async () => {
     const t = tiruan();
     await t.antrean.sisipkanPos('x', [pg('X1')]);
@@ -242,6 +289,17 @@ describe('jalankanImporIg', () => {
     expect(ambil.mock.calls[1]![3]).toBe('K2');
     expect(r.akun[0]).toMatchObject({ diambil: 4, masuk: 3 });
     expect(t.antrean.tandaiAkun).toHaveBeenCalledWith('baru', { ok: true, pertamaSelesai: true });
+  });
+
+  it('pengambilan berkala mengikuti kursor sampai checkpoint tercapai (review I-4)', async () => {
+    const t = tiruan([{ username: 'lama', pertamaSelesai: true, kursorBaru: new Date(SEKARANG.getTime() - 5 * 86_400_000) }]);
+    const ambil = vi.fn()
+      .mockResolvedValueOnce({ ok: true, pos: [pg('Q1', 1), pg('Q2', 2)], setelah: 'K2', pakai: PAKAI })
+      .mockResolvedValueOnce({ ok: true, pos: [pg('Q3', 3), pg('Q4', 6)], setelah: 'K3', pakai: PAKAI });
+    const r = await jalankanImporIg({ pemicu: 'cron' }, deps(t, { ambilHalaman: ambil }));
+    expect(ambil).toHaveBeenCalledTimes(2);
+    expect(ambil.mock.calls[1]![3]).toBe('K2');
+    expect(r.akun[0]).toMatchObject({ diambil: 4, masuk: 3 });
   });
 
   it('pengambilan berkala: postingan sebelum checkpoint diabaikan', async () => {

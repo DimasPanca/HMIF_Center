@@ -229,6 +229,8 @@ export async function periksaToken(k: KonfigIg, { ambil = fetch }: OpsiJaringan 
       error?: { message?: unknown };
     } | null;
     const d = isi?.data;
+    // Meta sedang bermasalah (5xx tanpa jawaban JSON): belum diperiksa, bukan token rusak (review M-1).
+    if (!d && !isi?.error && res.status >= 500) return null;
     if (!d) {
       const pesan = typeof isi?.error?.message === 'string' ? isi.error.message : `HTTP ${res.status}`;
       return { sah: false, abadi: false, berlakuSampai: null, aksesDataSampai: null, galat: samarkan(pesan, k) };
@@ -242,7 +244,7 @@ export async function periksaToken(k: KonfigIg, { ambil = fetch }: OpsiJaringan 
       aksesDataSampai: akses ? new Date(akses * 1000) : null,
       galat: typeof d.error?.message === 'string' ? samarkan(d.error.message, k) : null,
     };
-  } catch (e) {
-    return { sah: false, abadi: false, berlakuSampai: null, aksesDataSampai: null, galat: samarkan(e instanceof Error ? e.message : String(e), k) };
+  } catch {
+    return null; // jaringan putus / batas waktu: coba lagi jalan berikutnya, bukan token rusak (review M-1)
   }
 }

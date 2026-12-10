@@ -181,7 +181,7 @@ export function PanelSumberIg() {
                 <dt className="text-tertiary">Jalan terakhir</dt>
                 <dd>
                   {s.jalanTerakhir
-                    ? `${ringkasHasil(s.jalanTerakhir.diproses)} · ${s.jalanTerakhir.ai} panggilan AI`
+                    ? `${ringkasHasil(s.jalanTerakhir.diproses)} · ${s.jalanTerakhir.ai} panggilan AI${s.jalanTerakhir.galat ? ` · berhenti karena galat: ${s.jalanTerakhir.galat}` : ''}`
                     : 'belum pernah'}
                 </dd>
                 <dt className="text-tertiary">AI hari ini</dt>

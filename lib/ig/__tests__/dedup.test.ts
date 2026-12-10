@@ -1,7 +1,7 @@
 /** Deduplikasi bertingkat (ADR-085, spec §6). */
 import { describe, expect, it } from 'vitest';
 
-import { edisiDari, hashCaption, mirip, namaInti, normalCaption, putuskan, type CalonLomba, type LombaAda } from '../dedup';
+import { edisiDari, hashCaption, kunciCaption, mirip, namaInti, normalCaption, putuskan, type CalonLomba, type LombaAda } from '../dedup';
 
 describe('caption', () => {
   it('huruf gaya, emoji, tagar, mention, URL diabaikan', () => {
@@ -45,6 +45,18 @@ const calon = (o: Partial<CalonLomba> = {}): CalonLomba => ({
   nama: 'GEMASTIK 2026', penyelenggara: 'Puspresnas', edisi: '2026', buka_daftar: null, tenggat: '2026-12-10', detail: {}, ...o,
 });
 
+describe('kunciCaption (review C-1)', () => {
+  it('caption kosong setelah dinormalkan atau terlalu pendek: tanpa kunci', () => {
+    expect(kunciCaption('#lomba #infolomba 🏆 @hmif')).toBe('');
+    expect(kunciCaption('Link di bio! #lomba')).toBe('');
+    expect(kunciCaption('')).toBe('');
+  });
+  it('caption panjang: kunci = hashCaption', () => {
+    const c = 'Lomba UI/UX Nasional 2026 oleh Universitas X, daftar sebelum 20 Desember di bit.ly/daftar';
+    expect(kunciCaption(c)).toBe(hashCaption(c));
+  });
+});
+
 describe('putuskan', () => {
   it('sama persis → REPOST', () => {
     expect(putuskan(calon(), [lama()])).toEqual({ hasil: 'REPOST', lombaId: 'L1', isi: [] });
@@ -75,6 +87,13 @@ describe('putuskan', () => {
   it('nama agak mirip + penyelenggara mirip → cocok', () => {
     const r = putuskan(calon({ nama: 'Gemastik Pagelaran Mahasiswa TIK', edisi: null }), [lama({ nama: 'Gemastik Pagelaran Mahasiswa Nasional TIK', edisi: null })]);
     expect(r.hasil).toBe('REPOST');
+  });
+  it('nama sama, penyelenggara keduanya terisi dan jauh berbeda → LOMBA_BARU (review C-2)', () => {
+    expect(putuskan(calon({ nama: 'National Business Plan Competition', penyelenggara: 'ITS Surabaya' }),
+      [lama({ nama: 'Business Plan Competition 2026', penyelenggara: 'Universitas Indonesia', edisi: null })])).toEqual({ hasil: 'LOMBA_BARU' });
+  });
+  it('nama sama, penyelenggara salah satu kosong → tetap cocok', () => {
+    expect(putuskan(calon({ penyelenggara: '' }), [lama()]).hasil).toBe('REPOST');
   });
   it('lomba DITOLAK diabaikan', () => {
     expect(putuskan(calon(), [lama({ status: 'DITOLAK' })])).toEqual({ hasil: 'LOMBA_BARU' });

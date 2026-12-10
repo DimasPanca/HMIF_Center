@@ -21,14 +21,21 @@ skrip di laptop pengurus, yang rapuh dan bergantung pada satu komputer. Pemilik 
 2. **Antrean persisten dengan checkpoint** (`ig_antrean`, migrasi 069, `lib/ig/antrean.ts`): ambil → antre → proses
    satu per satu. Kunci jalan di `ig_status.berjalan_sejak` (basi 10 menit), klaim `FOR UPDATE SKIP LOCKED`, klaim
    basi kembali ke antre, maks. 3 percobaan lalu GAGAL ("Coba lagi" di panel), postingan > 45 hari KEDALUWARSA,
-   antrean > 2× anggaran AI → terbaru dulu. Checkpoint per akun (`kursor_baru`) dan per postingan.
+   antrean > 2× anggaran AI → terbaru dulu. Checkpoint per akun (`kursor_baru`) dan per postingan. Klaim basi yang
+   sudah 3× juga menjadi GAGAL (postingan yang selalu memutus fungsi tidak memblokir antrean). Postingan baru dimulai
+   hanya bila sisa waktu jalan ≥ 60 detik. Pengambilan berkala memakai halaman `IG_POS_BERKALA` dan terus mengikuti
+   kursor sampai checkpoint tercapai (maks. `IG_POS_PERTAMA`), jadi celah karena cron terlewat tidak hilang.
 3. **Ekstraksi caption dulu, visi bila perlu** (`lib/ig/ekstrak.ts`): poster (≤ 2 slide) dibaca hanya bila nama,
    tenggat, penyelenggara, atau tautan pendaftaran kosong, atau keyakinan < `IG_AMBANG_KEYAKINAN`. Caption dan
-   poster yang bertentangan menurunkan keyakinan dan dicatat.
+   poster yang bertentangan menurunkan keyakinan dan dicatat. Kata kunci lomba dicek setelah huruf gaya Unicode
+   dinormalkan. Info yang hanya ada di poster tetapi posternya tak bisa dibuka → GAGAL ("Poster tidak bisa dibuka",
+   tampil di panel), bukan "bukan lomba"; bila anggaran AI habis sebelum poster dibaca → kembali ke antrean.
 4. **Dedup bertingkat** (`lib/ig/dedup.ts`): kode postingan → hash caption ternormalisasi (repost lintas akun tanpa
-   AI) → nama inti + penyelenggara (trigram) dengan edisi dan periode pendaftaran pembeda. Hasil: LOMBA_BARU
+   AI; hanya bila caption ternormalisasi ≥ 40 karakter, karena caption pendek seperti "Link di bio #lomba" dipakai
+   banyak lomba) → nama inti + penyelenggara (trigram) dengan edisi dan periode pendaftaran pembeda; penyelenggara
+   yang keduanya terisi dan jauh berbeda (< 0,4) berarti lomba lain walau namanya sama. Hasil: LOMBA_BARU
    (KANDIDAT_AI, alur persetujuan ADR-073), PERPANJANG (tenggat lebih akhir, `validasi.riwayat`), DIPERBARUI (hanya
-   kolom kosong), REPOST.
+   kolom kosong), REPOST. PERPANJANG dan DIPERBARUI pada lomba TERVERIFIKASI menandai `validasi.perlu_cek_ulang`.
 5. **Kolom detail lomba baru** (pilihan pemilik): `buka_daftar`, `pelaksanaan`, `pelaksanaan_teks`, `biaya`,
    `hadiah`, `format`, `lokasi`, `sasaran`, `tema`, `tautan_panduan`, `edisi`; ikut di form, Dhana, dan ekstraksi.
 6. **Pemicu:** cron harian yang ada (radar `instagram`, terakhir, memakai sisa waktu ≤ `IG_MAKS_DETIK_CRON`),
@@ -58,6 +65,8 @@ Ringkasan; tabel lengkap di spec §7.
 
 - Disimpan permanen hanya fakta lomba dalam kata-kata ringkasan + akun sumber + permalink. Caption dan URL media
   dikosongkan saat selesai diproses; baris antrean dihapus setelah 90 hari (cron harian); gambar tidak disimpan.
+  Pengecualian: postingan GAGAL menyimpan caption (tanpa URL media) agar pengurus bisa menekan "Coba lagi"; ikut
+  terhapus oleh retensi 90 hari.
 - Hanya untuk pengurus internal. Akun sumber bisa dinonaktifkan kapan saja.
 - **Risiko tersisa:** Developer Policy 6.2 melarang memakai Platform Instagram untuk mengimpor konten tanpa izin
   Meta. Rancangan ini menyimpan fakta, bukan konten, tetapi tafsir akhirnya milik Meta. Sebelum dipakai lebih luas:
@@ -70,6 +79,8 @@ Ringkasan; tabel lengkap di spec §7.
 - Sungguhan (wajib sebelum integrasi disebut berhasil):
   `npm run uji -- npx tsx scripts/cek-ig-graph.ts infolomba csrelatedcompetitions`. Hasil: _belum dijalankan_
   (menunggu token baru dari pemilik).
+- Tinjauan seluruh branch (2026-12-10) menemukan 2 kritis, 6 penting, 6 minor; semuanya diperbaiki dengan tes yang
+  gagal dulu (lihat commit "IG Graph: perbaikan tinjauan").
 
 ## Akibat
 

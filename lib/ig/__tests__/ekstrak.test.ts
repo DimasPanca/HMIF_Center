@@ -42,6 +42,13 @@ describe('rapikanDraf kolom baru', () => {
   });
 });
 
+describe('tautan terlalu panjang (review M-6)', () => {
+  it('tautan > 1000 karakter dibuang, bukan memecah CHECK database', () => {
+    const d = draf({ tautan_panduan: `https://x.id/${'a'.repeat(1000)}` });
+    expect(d.tautan_panduan).toBe('');
+  });
+});
+
 describe('perluVisi', () => {
   it('data penting kosong atau keyakinan rendah', () => {
     expect(perluVisi(null, 0.7)).toBe(true);
@@ -117,6 +124,28 @@ describe('ekstrakPos', () => {
     const t = tiruan(() => null);
     const r = await ekstrakPos(pos('Lomba UI/UX Nasional'), HARI_INI, { sisaAi: 5, ambang: 0.7, rantai: [t.p] });
     expect(r).toEqual({ hasil: 'GAGAL_AI', panggilanAi: 1, pakaiVisi: false });
+  });
+
+  it('kata kunci dalam huruf gaya Unicode tetap dikenali (review I-3)', async () => {
+    const t = tiruan(() => LENGKAP);
+    const r = await ekstrakPos(pos('𝗟𝗢𝗠𝗕𝗔 𝗨𝗜/𝗨𝗫 𝗡𝗔𝗦𝗜𝗢𝗡𝗔𝗟'), HARI_INI, { sisaAi: 5, ambang: 0.7, rantai: [t.p] });
+    expect(r.hasil).toBe('LOMBA');
+  });
+
+  it('info hanya di poster dan poster tak bisa dibuka: GAGAL_POSTER, bukan BUKAN_LOMBA (review I-2)', async () => {
+    const t = tiruan(() => ({ nama: '' }));
+    const r = await ekstrakPos(pos('Info lomba minggu ini, cek poster!', ['https://cdn.example/a.jpg']), HARI_INI, {
+      sisaAi: 5, ambang: 0.7, rantai: [t.p], ambil: async () => new Response('', { status: 403 }),
+    });
+    expect(r).toMatchObject({ hasil: 'GAGAL_POSTER', panggilanAi: 1, pakaiVisi: true });
+  });
+
+  it('info di poster tetapi anggaran AI habis sebelum visi: TUNDA, bukan BUKAN_LOMBA', async () => {
+    const t = tiruan(() => ({ nama: '' }));
+    const r = await ekstrakPos(pos('Info lomba minggu ini, cek poster!', ['https://cdn.example/a.jpg']), HARI_INI, {
+      sisaAi: 1, ambang: 0.7, rantai: [t.p], ambil: gambarOk,
+    });
+    expect(r).toMatchObject({ hasil: 'TUNDA', panggilanAi: 1, pakaiVisi: false });
   });
 
   it('AI tidak menemukan nama lomba: BUKAN_LOMBA', async () => {

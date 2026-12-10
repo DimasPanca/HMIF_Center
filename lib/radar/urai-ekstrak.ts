@@ -126,7 +126,8 @@ function tautanSah(v: unknown): string {
   if (typeof v !== 'string' || !v.trim()) return '';
   const t = v.trim();
   const cek = periksaUrl(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`);
-  return 'url' in cek ? cek.url : '';
+  // Kolom tautan di DB dibatasi 1000 karakter (CHECK); tautan lebih panjang dibuang (review M-6).
+  return 'url' in cek && cek.url.length <= 1000 ? cek.url : '';
 }
 
 function formatSah(v: unknown): DrafLomba['format'] {

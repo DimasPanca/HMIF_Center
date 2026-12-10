@@ -12,7 +12,7 @@ muatEnvUji();
 const adaDb = Boolean(process.env.DATABASE_URL);
 const AKUN = 'uji_antrean';
 
-const pos = (kode: string, hariLalu: number, caption = `Lomba ${kode}`): PosGraph => ({
+const pos = (kode: string, hariLalu: number, caption = `Lomba ${kode} tingkat nasional untuk mahasiswa aktif seluruh Indonesia`): PosGraph => ({
   mediaId: `m${kode}`,
   kode,
   permalink: `https://www.instagram.com/p/${kode}/`,
@@ -39,6 +39,9 @@ describe.skipIf(!adaDb)('antrean Instagram', { timeout: 60_000 }, () => {
     expect(await a.ambilKunci()).toBe(false);
     await db.$executeRaw`UPDATE ig_status SET berjalan_sejak = now() - interval '11 minutes' WHERE id = 1`;
     expect(await a.ambilKunci()).toBe(true);
+    await a.lepasKunciSaja();
+    expect((await a.bacaStatus()).berjalanSejak).toBeNull();
+    expect(await a.ambilKunci()).toBe(true);
     await a.lepasKunci({ uji: true }, true);
     const s = await a.bacaStatus();
     expect(s.berjalanSejak).toBeNull();
@@ -52,6 +55,10 @@ describe.skipIf(!adaDb)('antrean Instagram', { timeout: 60_000 }, () => {
     await db.$executeRaw`INSERT INTO ig_akun_sumber (username) VALUES (${AKUN})`;
     expect(await a.sisipkanPos(AKUN, [pos('UJI_A', 2), pos('UJI_B', 1)])).toBe(2);
     expect(await a.sisipkanPos(AKUN, [pos('UJI_B', 1)])).toBe(0);
+    // Checkpoint akun tercatat di audit sebagai 'sistem' (review M-3).
+    const [au] = await db.$queryRaw<{ user_agent: string | null }[]>`
+      SELECT user_agent FROM audit_log WHERE entitas = 'ig_akun_sumber' AND aksi = 'UPDATE' ORDER BY id DESC LIMIT 1`;
+    expect(au!.user_agent).toBe('sistem');
     const [akun] = (await a.akunAktif(30)).filter((x) => x.username === AKUN);
     expect(akun!.kursorBaru!.getTime()).toBeGreaterThan(Date.now() - 1.1 * 86_400_000);
     const [h] = await db.$queryRaw<{ hash_caption: string; media: unknown }[]>`SELECT hash_caption, media FROM ig_antrean WHERE kode = 'UJI_A'`;
@@ -93,10 +100,37 @@ describe.skipIf(!adaDb)('antrean Instagram', { timeout: 60_000 }, () => {
     expect((await a.klaimBerikut(false))!.percobaan).toBe(1);
   });
 
+  it('klaim basi pada percobaan ke-3 menjadi GAGAL; GAGAL tidak menyimpan URL media (review I-1, I-6)', async () => {
+    const { db } = await import('@/lib/db/client');
+    const a = await import('../antrean');
+    await a.sisipkanPos(AKUN, [pos('UJI_B3', 1), pos('UJI_PM', 2)]);
+    await db.$executeRaw`UPDATE ig_antrean SET status = 'DIPROSES', percobaan = 3, diklaim_pada = now() - interval '11 minutes' WHERE kode = 'UJI_B3'`;
+    expect(await a.pulihkanBasi()).toBe(1);
+    await a.klaimBerikut(false);
+    await a.gagalkan('UJI_PM', 'Poster tidak bisa dibuka.', true);
+    const b = await db.$queryRaw<{ kode: string; status: string; media: unknown }[]>`
+      SELECT kode, status, media FROM ig_antrean WHERE kode IN ('UJI_B3', 'UJI_PM') ORDER BY kode`;
+    expect(b).toEqual([
+      { kode: 'UJI_B3', status: 'GAGAL', media: {} },
+      { kode: 'UJI_PM', status: 'GAGAL', media: {} },
+    ]);
+  });
+
+  it('caption pendek tidak di-hash (review C-1); token rusak memaksa pemeriksaan ulang (review M-1)', async () => {
+    const { db } = await import('@/lib/db/client');
+    const a = await import('../antrean');
+    await a.sisipkanPos(AKUN, [pos('UJI_PD', 1, '#lomba #infolomba 🏆')]);
+    const [h] = await db.$queryRaw<{ hash_caption: string }[]>`SELECT hash_caption FROM ig_antrean WHERE kode = 'UJI_PD'`;
+    expect(h!.hash_caption).toBe('');
+    await a.simpanStatusToken({ sah: true, abadi: true, berlakuSampai: null, aksesDataSampai: null, galat: null });
+    await a.tandaiTokenRusak('Meta 190');
+    expect((await a.bacaStatus()).token).toMatchObject({ sah: false, diperiksaPada: null });
+  });
+
   it('selesai mengosongkan caption & media; kembar hash ditemukan', async () => {
     const { db } = await import('@/lib/db/client');
     const a = await import('../antrean');
-    await a.sisipkanPos(AKUN, [pos('UJI_S1', 2, 'Lomba X #promo'), pos('UJI_S2', 1, 'lomba x')]);
+    await a.sisipkanPos(AKUN, [pos('UJI_S1', 2, 'Lomba X tingkat nasional untuk mahasiswa aktif seluruh Indonesia #promo'), pos('UJI_S2', 1, 'lomba x tingkat nasional untuk mahasiswa aktif seluruh indonesia')]);
     const k = await a.klaimBerikut(false);
     expect(k!.kode).toBe('UJI_S1');
     await a.selesaikan('UJI_S1', 'BUKAN_LOMBA', null, true);

@@ -159,6 +159,13 @@ describe('periksaToken', () => {
     expect(url.searchParams.get('access_token')).toBe(`111|${SECRET}`);
   });
 
+  it('jaringan gagal atau Meta 5xx: null (belum diperiksa), bukan token rusak (review M-1)', async () => {
+    const putus = vi.fn(async () => { throw new TypeError('fetch failed'); });
+    expect(await periksaToken(K, { ambil: putus as unknown as typeof fetch })).toBeNull();
+    const galat5xx = vi.fn(async () => new Response('Service Unavailable', { status: 503 }));
+    expect(await periksaToken(K, { ambil: galat5xx as unknown as typeof fetch })).toBeNull();
+  });
+
   it('token tidak sah dengan pesan galat yang disamarkan', async () => {
     const f = vi.fn(async () => jawab({ data: { is_valid: false, expires_at: 1700000000, error: { message: `Session for ${TOKEN} has expired` } } }));
     const r = await periksaToken(K, { ambil: f as unknown as typeof fetch });

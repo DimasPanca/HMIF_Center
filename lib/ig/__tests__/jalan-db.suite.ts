@@ -40,7 +40,7 @@ describe.skipIf(!adaDb)('jalankanImporIg ke DB uji', { timeout: 120_000 }, () =>
   afterAll(async () => {
     const { db } = await import('@/lib/db/client');
     await db.$executeRaw`DELETE FROM ig_antrean WHERE kode LIKE ${'UJIJ' + ID + '%'}`;
-    await db.$executeRaw`DELETE FROM lomba WHERE nama = ${NAMA}`;
+    await db.$executeRaw`DELETE FROM lomba WHERE nama LIKE ${NAMA + '%'}`;
     await db.$executeRaw`DELETE FROM ig_akun_sumber WHERE username = ${AKUN}`;
     await db.$executeRaw`UPDATE ig_status SET berjalan_sejak = NULL, jeda_sampai = NULL WHERE id = 1`;
   }, 60_000);
@@ -54,10 +54,10 @@ describe.skipIf(!adaDb)('jalankanImporIg ke DB uji', { timeout: 120_000 }, () =>
     const k1 = `UJIJ${ID}A`;
     const k2 = `UJIJ${ID}B`;
     const k3 = `UJIJ${ID}C`;
-    const caption1 = `Lomba uji jalan TENGGAT=2027-01-10`;
+    const caption1 = `Lomba uji jalan tingkat nasional untuk mahasiswa aktif TENGGAT=2027-01-10`;
     const ambil = vi.fn(async (): Promise<HasilHalaman> => ({
       ok: true,
-      pos: [pos(k1, 3, caption1), pos(k2, 2, `Lomba uji jalan diperpanjang TENGGAT=2027-01-20`), pos(k3, 1, `${caption1} #repost`)],
+      pos: [pos(k1, 3, caption1), pos(k2, 2, `Lomba uji jalan tingkat nasional untuk mahasiswa aktif diperpanjang TENGGAT=2027-01-20`), pos(k3, 1, `${caption1} #repost`)],
       setelah: null,
       pakai: { persen: 1, pulihMenit: null, mentah: {} },
     }));
@@ -87,5 +87,22 @@ describe.skipIf(!adaDb)('jalankanImporIg ke DB uji', { timeout: 120_000 }, () =>
     } finally {
       await db.$executeRaw`UPDATE ig_akun_sumber SET aktif = true WHERE username IN ('infolomba', 'csrelatedcompetitions')`;
     }
+  });
+
+  it('DIPERBARUI pada lomba TERVERIFIKASI menandai perlu_cek_ulang (review I-5)', async () => {
+    const { db } = await import('@/lib/db/client');
+    const { muatLombaAktif, simpanKandidat } = await import('../simpan');
+    const { rapikanDraf } = await import('@/lib/radar/urai-ekstrak');
+    const aktif = await muatLombaAktif();
+    const nama = `${NAMA} Verif`;
+    const [l] = await db.$queryRaw<{ id: string }[]>`
+      INSERT INTO lomba (periode_id, jenis, nama, kategori, bidang, penyelenggara, keterangan, tautan, catatan, status)
+      VALUES (${aktif!.periodeId}::uuid, 'AKADEMIK', ${nama}, 'Nasional', '', 'Univ Uji', '', 'https://daftar.example/v', '', 'TERVERIFIKASI')
+      RETURNING id::text`;
+    const d = rapikanDraf(JSON.stringify({ nama, penyelenggara: 'Univ Uji', tautan: 'https://daftar.example/v', biaya: 'Gratis', keyakinan: 0.9 }), { tautanAsal: 'https://www.instagram.com/p/X/', hariIni: '2026-12-10' })!;
+    await simpanKandidat(aktif!.periodeId, { hasil: 'DIPERBARUI', lombaId: l!.id, isi: ['biaya'] }, d, 'AKADEMIK', { akun: AKUN, permalink: 'https://www.instagram.com/p/X/', kode: 'X' });
+    const [b] = await db.$queryRaw<{ biaya: string; status: string; cek: boolean | null }[]>`
+      SELECT biaya, status, (validasi->>'perlu_cek_ulang')::boolean AS cek FROM lomba WHERE id = ${l!.id}::uuid`;
+    expect(b).toEqual({ biaya: 'Gratis', status: 'TERVERIFIKASI', cek: true });
   });
 });

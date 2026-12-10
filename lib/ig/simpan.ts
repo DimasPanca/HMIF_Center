@@ -127,6 +127,7 @@ export async function simpanKandidat(
         edisi = coalesce(edisi, ${pilih('edisi', d.edisi)}),
         validasi = jsonb_set(coalesce(validasi, '{}'::jsonb), '{riwayat}',
                      coalesce(validasi->'riwayat', '[]'::jsonb) || ${riwayat('DIPERBARUI', s, d)}::jsonb)
+                   || CASE WHEN status = 'TERVERIFIKASI' THEN '{"perlu_cek_ulang": true}'::jsonb ELSE '{}'::jsonb END
       WHERE id = ${kep.lombaId}::uuid`;
     return kep.lombaId;
   }, { timeout: 30_000 });

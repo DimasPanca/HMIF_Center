@@ -38,6 +38,10 @@ export type Keputusan =
 const AMBANG_NAMA = 0.85;
 const AMBANG_NAMA_LONGGAR = 0.7;
 const AMBANG_PENYELENGGARA = 0.7;
+/** Penyelenggara keduanya terisi dan semirip ini atau kurang → lomba berbeda walau namanya sama (review C-2). */
+const AMBANG_PENYELENGGARA_BEDA = 0.4;
+/** Caption ternormalisasi lebih pendek dari ini terlalu umum untuk menandai repost (review C-1). */
+const MIN_CAPTION_KUNCI = 40;
 const JARAK_EDISI_HARI = 120;
 
 export function normalCaption(s: string): string {
@@ -51,6 +55,12 @@ export function normalCaption(s: string): string {
 }
 
 export const hashCaption = (s: string) => createHash('sha256').update(normalCaption(s)).digest('hex');
+
+/**
+ * Kunci repost untuk antrean: hash caption ternormalisasi, atau '' bila caption terlalu pendek/umum
+ * ("Link di bio! #lomba", hanya tagar & emoji) sehingga dua lomba berbeda tidak dianggap repost.
+ */
+export const kunciCaption = (s: string) => (normalCaption(s).length < MIN_CAPTION_KUNCI ? '' : hashCaption(s));
 
 const ROMAWI: Record<string, number> = {
   ii: 2, iii: 3, iv: 4, vi: 6, vii: 7, viii: 8, ix: 9, xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15,
@@ -137,7 +147,8 @@ export function putuskan(calon: CalonLomba, ada: LombaAda[]): Keputusan {
     if (l.status === 'DITOLAK') continue;
     const skor = mirip(inti, namaInti(l.nama));
     const penyMirip = peny && l.penyelenggara ? mirip(peny, rapikan(l.penyelenggara)) : 0;
-    const cocok = skor >= AMBANG_NAMA || (skor >= AMBANG_NAMA_LONGGAR && penyMirip >= AMBANG_PENYELENGGARA);
+    const penyBeda = Boolean(peny && l.penyelenggara) && penyMirip < AMBANG_PENYELENGGARA_BEDA;
+    const cocok = !penyBeda && (skor >= AMBANG_NAMA || (skor >= AMBANG_NAMA_LONGGAR && penyMirip >= AMBANG_PENYELENGGARA));
     if (!cocok || edisiLain(calon, l)) continue;
     if (!terbaik || skor > terbaik.skor) terbaik = { l, skor };
   }

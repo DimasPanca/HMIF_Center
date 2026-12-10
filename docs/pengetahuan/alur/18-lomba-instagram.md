@@ -25,6 +25,7 @@
 - "Token Instagram ditolak Meta" atau "berakhir dalam N hari" → Admin membuat token baru (lihat ENV_SETUP).
 - "Pengambilan ditahan sampai …" → batas pemakaian Meta tercapai; sistem melanjutkan sendiri setelahnya.
 - Akun sumber bergalat → akun itu bukan akun Business/Creator, atau username salah.
+- "Poster tidak bisa dibuka" di daftar gagal → info lomba hanya ada di poster dan tautan gambarnya sudah kedaluwarsa. Buka postingannya, lalu pakai **Dari poster / link**.
 - Tombol hanya bisa ditekan 3 kali per jam.
 
 ## Tips

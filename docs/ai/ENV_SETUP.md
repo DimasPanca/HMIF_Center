@@ -83,7 +83,7 @@ Bucket tidak pernah dibuka publik langsung; rute aplikasi menolak key di luar pr
 | `INSTAGRAM_BUSINESS_ACCOUNT_ID` | ID akun Instagram Business penghubung (`17841413248416938`) | Wajib bersama token. |
 | `META_APP_ID` + `META_APP_SECRET` | App settings → Basic | **RAHASIA (secret).** Untuk `appsecret_proof` dan pemeriksaan masa berlaku token (`debug_token`). Kosong = impor tetap jalan, panel menandai token "tidak bisa diperiksa". |
 | `META_GRAPH_API_VERSION` | — | Opsional, bawaan `v27.0`. |
-| `IG_MAKS_AKUN`, `IG_POS_PERTAMA`, `IG_POS_BERKALA`, `IG_MAKS_AI_PER_JALAN`, `IG_MAKS_DETIK_CRON`, `IG_MAKS_DETIK_TOMBOL`, `IG_AMBANG_KEYAKINAN`, `IG_AMBANG_KUOTA_META`, `IG_JADWAL` | — | Opsional. Bawaan 10, 100, 25, 30, 150, 240, 0.7, 80, `0 1 * * *`. Nilai di luar batas aman kembali ke bawaan (`lib/ig/konfig.ts`). |
+| `IG_MAKS_AKUN`, `IG_POS_PERTAMA`, `IG_POS_BERKALA`, `IG_MAKS_AI_PER_JALAN`, `IG_MAKS_DETIK_CRON`, `IG_MAKS_DETIK_TOMBOL`, `IG_AMBANG_KEYAKINAN`, `IG_AMBANG_KUOTA_META`, `IG_JADWAL` | — | Opsional. Bawaan 10, 100, 25, 30, 150, 240, 0.7, 80, `0 1 * * *`. `IG_POS_PERTAMA` juga batas postingan per akun per jalan berkala; `IG_POS_BERKALA` = ukuran halaman jalan berkala. Nilai di luar batas aman kembali ke bawaan (`lib/ig/konfig.ts`). |
 
 ### 1.4 Extension database
 

@@ -102,9 +102,15 @@ test('pengurus departemen lain tidak melihat panel dan ditolak API', async ({ pa
   expect(r.status()).toBe(403);
   const t = await page.request.post('/api/lomba/ig/akun', { data: { username: 'uji_tolak' } });
   expect(t.status()).toBe(403);
+  expect((await page.request.patch('/api/lomba/ig/akun', { data: { username: 'infolomba', aktif: false } })).status()).toBe(403);
+  expect((await page.request.post('/api/lomba/ig/antrean/UJI_TOLAK')).status()).toBe(403);
+  expect((await page.request.post('/api/lomba/ig', { data: { aksi: 'ambil' } })).status()).toBe(403);
 });
 
 test('tanpa sesi: 401', async ({ request }) => {
   expect((await request.get('/api/lomba/ig')).status()).toBe(401);
   expect((await request.post('/api/lomba/ig', { data: { aksi: 'ambil' } })).status()).toBe(401);
+  expect((await request.post('/api/lomba/ig/akun', { data: { username: 'uji_tolak' } })).status()).toBe(401);
+  expect((await request.patch('/api/lomba/ig/akun', { data: { username: 'infolomba', aktif: false } })).status()).toBe(401);
+  expect((await request.post('/api/lomba/ig/antrean/UJI_TOLAK')).status()).toBe(401);
 });

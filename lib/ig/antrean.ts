@@ -10,7 +10,7 @@
 import { db } from '@/lib/db/client';
 import { withServiceContext } from '@/lib/db/with-audit-context';
 
-import { hashCaption } from './dedup';
+import { kunciCaption } from './dedup';
 import type { JenisMedia, PakaiMeta, PosGraph, StatusToken } from './graph';
 
 if (typeof window !== 'undefined') throw new Error('lib/ig/antrean.ts adalah modul server-only.');
@@ -73,6 +73,11 @@ export async function lepasKunci(ringkas: unknown, ambilOk: boolean): Promise<vo
     WHERE id = 1`;
 }
 
+/** Lepas kunci tanpa mengubah ringkasan jalan terakhir (tombol yang batal setelah memegang kunci). */
+export async function lepasKunciSaja(): Promise<void> {
+  await db.$executeRaw`UPDATE ig_status SET berjalan_sejak = NULL, updated_at = now() WHERE id = 1`;
+}
+
 export async function bacaStatus(): Promise<StatusIg> {
   const [s] = await db.$queryRaw<
     {
@@ -118,7 +123,8 @@ export async function simpanStatusToken(t: StatusToken): Promise<void> {
 
 /** Token ditolak Meta saat dipakai (galat 190) di antara pemeriksaan harian. */
 export async function tandaiTokenRusak(galat: string): Promise<void> {
-  await db.$executeRaw`UPDATE ig_status SET token_sah = false, token_galat = ${galat}, updated_at = now() WHERE id = 1`;
+  // diperiksa_pada dikosongkan: jalan berikutnya memeriksa ulang (mis. setelah Admin mengganti token).
+  await db.$executeRaw`UPDATE ig_status SET token_sah = false, token_galat = ${galat}, token_diperiksa_pada = NULL, updated_at = now() WHERE id = 1`;
 }
 
 export async function simpanPakaiMeta(p: PakaiMeta): Promise<void> {
@@ -183,20 +189,26 @@ export async function sisipkanPos(akun: string, pos: readonly PosGraph[]): Promi
     n += await db.$executeRaw`
       INSERT INTO ig_antrean (kode, media_id, akun, permalink, waktu_pos, caption, media, hash_caption)
       VALUES (${p.kode}, ${p.mediaId}, ${akun}, ${p.permalink}, ${new Date(p.waktu)}, ${p.caption},
-              ${JSON.stringify({ jenis: p.jenis, gambar: p.gambar })}::jsonb, ${p.caption ? hashCaption(p.caption) : ''})
+              ${JSON.stringify({ jenis: p.jenis, gambar: p.gambar })}::jsonb, ${kunciCaption(p.caption)})
       ON CONFLICT (kode) DO NOTHING`;
   }
   const terbaru = pos.reduce<string | null>((m, p) => (!m || p.waktu > m ? p.waktu : m), null);
+  // ig_akun_sumber diaudit: tulis lewat konteks layanan agar tercatat sebagai 'sistem' (K-09, review M-3).
   if (terbaru)
-    await db.$executeRaw`
+    await withServiceContext((tx) => tx.$executeRaw`
       UPDATE ig_akun_sumber SET kursor_baru = greatest(coalesce(kursor_baru, '-infinity'::timestamptz), ${new Date(terbaru)})
-      WHERE username = ${akun}`;
+      WHERE username = ${akun}`);
   return n;
 }
 
 export async function pulihkanBasi(): Promise<number> {
   return db.$executeRaw`
-    UPDATE ig_antrean SET status = 'ANTRE', diklaim_pada = NULL
+    UPDATE ig_antrean SET
+      status = CASE WHEN percobaan >= ${MAKS_PERCOBAAN} THEN 'GAGAL' ELSE 'ANTRE' END,
+      galat = CASE WHEN percobaan >= ${MAKS_PERCOBAAN} THEN 'Pemrosesan terputus berulang kali.' ELSE galat END,
+      media = CASE WHEN percobaan >= ${MAKS_PERCOBAAN} THEN '{}'::jsonb ELSE media END,
+      selesai_pada = CASE WHEN percobaan >= ${MAKS_PERCOBAAN} THEN now() ELSE NULL END,
+      diklaim_pada = NULL
     WHERE status = 'DIPROSES' AND diklaim_pada < now() - interval '10 minutes'`;
 }
 
@@ -254,12 +266,17 @@ export async function selesaikan(kode: string, hasil: HasilPos, lombaId: string 
     WHERE kode = ${kode}`;
 }
 
-/** Kembali ke ANTRE untuk dicoba jalan berikutnya; setelah 3 percobaan menjadi GAGAL (bisa "Coba lagi"). */
-export async function gagalkan(kode: string, galat: string): Promise<void> {
+/**
+ * Kembali ke ANTRE untuk dicoba jalan berikutnya; setelah 3 percobaan (atau `permanen`) menjadi GAGAL (bisa "Coba
+ * lagi"). Baris GAGAL tidak menyimpan URL media (sudah kedaluwarsa); caption disimpan untuk "Coba lagi" dan ikut
+ * terhapus oleh retensi 90 hari (review I-6).
+ */
+export async function gagalkan(kode: string, galat: string, permanen = false): Promise<void> {
   await db.$executeRaw`
-    UPDATE ig_antrean SET status = CASE WHEN percobaan >= ${MAKS_PERCOBAAN} THEN 'GAGAL' ELSE 'ANTRE' END,
+    UPDATE ig_antrean SET status = CASE WHEN ${permanen} OR percobaan >= ${MAKS_PERCOBAAN} THEN 'GAGAL' ELSE 'ANTRE' END,
       galat = ${galat.slice(0, 500)}, diklaim_pada = NULL,
-      selesai_pada = CASE WHEN percobaan >= ${MAKS_PERCOBAAN} THEN now() ELSE NULL END
+      media = CASE WHEN ${permanen} OR percobaan >= ${MAKS_PERCOBAAN} THEN '{}'::jsonb ELSE media END,
+      selesai_pada = CASE WHEN ${permanen} OR percobaan >= ${MAKS_PERCOBAAN} THEN now() ELSE NULL END
     WHERE kode = ${kode}`;
 }
 

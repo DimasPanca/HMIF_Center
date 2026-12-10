@@ -47,11 +47,14 @@ export interface RingkasJalan {
   pakaiMeta: number | null;
   jeda: string | null;
   durasiMs: number;
+  /** Galat tak terduga yang menghentikan jalan (review M-2). */
+  galat?: string;
 }
 
 const UMUR_MAKS_MS = 45 * 86_400_000;
 const HALAMAN = 25;
-const CADANGAN_WAKTU_MS = 15_000;
+/** Satu postingan bisa memakan beberapa panggilan AI + unduhan poster; jangan mulai bila sisa waktu kurang (review I-1). */
+const CADANGAN_WAKTU_MS = 60_000;
 const JEDA_BAWAAN_MENIT = 60;
 const TOKEN_DIPERIKSA_MS = 24 * 3_600_000;
 
@@ -83,7 +86,8 @@ async function depsBawaan(): Promise<Omit<DepsJalan, 'konfig'>> {
 }
 
 export async function jalankanImporIg(
-  o: { pemicu: Pemicu; batasDetik?: number },
+  /** `kunciDipegang`: pemanggil (rute tombol) sudah memegang kunci lewat `ambilKunci()`. */
+  o: { pemicu: Pemicu; batasDetik?: number; kunciDipegang?: boolean },
   sebagian: Partial<DepsJalan> = {},
 ): Promise<RingkasJalan> {
   const konfig = sebagian.konfig ?? konfigIg();
@@ -96,7 +100,7 @@ export async function jalankanImporIg(
   const terpakai = () => d.sekarang().getTime() - mulai;
   const hariIni = d.hariIni();
 
-  if (!(await a.ambilKunci())) return { ...r, dilewati: 'SEDANG_BERJALAN' };
+  if (!o.kunciDipegang && !(await a.ambilKunci())) return { ...r, dilewati: 'SEDANG_BERJALAN' };
   const hitung = (h: HasilPos | 'GAGAL') => (r.diproses[h] = (r.diproses[h] ?? 0) + 1);
   const pakai = { meta: 0, gagalMeta: 0, ai: 0, visi: 0, gagalAi: 0 };
   let ambilOk = false;
@@ -128,13 +132,17 @@ export async function jalankanImporIg(
       for (const akun of await a.akunAktif(konfig.maksAkun)) {
         if (!bolehAmbil || terpakai() > batasMs * 0.4) break;
         const pertama = !akun.pertamaSelesai;
-        const target = pertama ? konfig.posPertama : konfig.posBerkala;
+        // Berkala: halaman sebesar IG_POS_BERKALA, terus mengikuti kursor sampai checkpoint tercapai, maks. IG_POS_PERTAMA
+        // postingan — celah karena cron terlewat atau token mati tidak hilang diam-diam (review I-4).
+        const target = konfig.posPertama;
+        const ukuran = pertama ? HALAMAN : konfig.posBerkala;
+        const kursor = !pertama && akun.kursorBaru ? akun.kursorBaru.getTime() : null;
         const kumpul: PosGraph[] = [];
         let diambil = 0;
         let galat: string | undefined;
         let setelah: string | undefined;
         for (;;) {
-          const h = await d.ambilHalaman(konfig, akun.username, Math.min(pertama ? HALAMAN : target, target - diambil), setelah);
+          const h = await d.ambilHalaman(konfig, akun.username, Math.min(ukuran, target - diambil), setelah);
           pakai.meta++;
           if (h.pakai) {
             await a.simpanPakaiMeta(h.pakai);
@@ -153,9 +161,10 @@ export async function jalankanImporIg(
           diambil += h.pos.length;
           const batasUmur = d.sekarang().getTime() - UMUR_MAKS_MS;
           const segar = h.pos.filter((p) => Date.parse(p.waktu) >= batasUmur);
-          kumpul.push(...(pertama ? segar : segar.filter((p) => !akun.kursorBaru || Date.parse(p.waktu) > akun.kursorBaru.getTime())));
+          const baru = kursor === null ? segar : segar.filter((p) => Date.parse(p.waktu) > kursor);
+          kumpul.push(...baru);
           if (h.pakai.persen >= konfig.ambangKuota) await jeda(h.pakai.pulihMenit);
-          const lanjut = pertama && bolehAmbil && h.setelah && diambil < target && segar.length === h.pos.length && terpakai() < batasMs * 0.4;
+          const lanjut = bolehAmbil && h.setelah && diambil < target && baru.length === h.pos.length && terpakai() < batasMs * 0.4;
           if (!lanjut) break;
           setelah = h.setelah!;
         }
@@ -205,6 +214,15 @@ export async function jalankanImporIg(
             hitung('GAGAL');
             break; // semua penyedia AI gagal: jangan menghabiskan percobaan postingan lain
           }
+          if (e.hasil === 'TUNDA') {
+            await a.gagalkan(p.kode, 'Menunggu anggaran AI untuk membaca poster.');
+            break; // anggaran AI jalan ini habis
+          }
+          if (e.hasil === 'GAGAL_POSTER') {
+            await a.gagalkan(p.kode, 'Poster tidak bisa dibuka (tautan media kedaluwarsa). Buka postingannya lalu pakai "Dari poster / link".', true);
+            hitung('GAGAL');
+            continue;
+          }
           if (e.hasil !== 'LOMBA') {
             await a.selesaikan(p.kode, 'BUKAN_LOMBA', null, e.pakaiVisi);
             hitung('BUKAN_LOMBA');
@@ -233,6 +251,9 @@ export async function jalankanImporIg(
         }
       }
     }
+  } catch (err) {
+    r.galat = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    throw err;
   } finally {
     r.ai = pakai.ai;
     r.visi = pakai.visi;

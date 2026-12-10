@@ -83,7 +83,8 @@ test('poster dibaca AI, form tambah lomba terisi, lalu disimpan', async ({ page 
   // Link ke host internal ditolak server.
   await dialog.getByTestId('ekstrak-lomba-tautan').fill('http://localhost:3000/admin');
   await dialog.getByTestId('ekstrak-lomba-baca').click();
-  await expect(dialog.getByTestId('ekstrak-lomba-galat')).toContainText('halaman web publik');
+  // Klik pertama mengompilasi rute di dev server; beri waktu lebih dari 5 dtk bawaan.
+  await expect(dialog.getByTestId('ekstrak-lomba-galat')).toContainText('halaman web publik', { timeout: 30_000 });
 
   await dialog.getByTestId('ekstrak-lomba-tautan').fill('');
   await dialog.getByTestId('ekstrak-lomba-poster').setInputFiles({ name: 'poster.png', mimeType: 'image/png', buffer: PNG });
