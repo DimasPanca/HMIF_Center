@@ -28,8 +28,14 @@ export function BannerCatat({
       <p data-testid="rapat-catat-aktif" role="status" className="rounded-[8px] border border-default bg-subtle px-3 py-2 text-[13px]">
         Sedang dicatat: ucapan peserta yang mikrofonnya menyala diubah menjadi teks untuk draf notulensi.
       </p>
-      <Dialog open={!setuju} onOpenChange={(o) => !o && onSetuju()}>
-        <DialogContent data-testid="rapat-catat-setuju">
+      {/* Menutup (Escape, klik di luar) bukan persetujuan: peserta harus memilih salah satu tombol. */}
+      <Dialog open={!setuju} onOpenChange={() => undefined}>
+        <DialogContent
+          data-testid="rapat-catat-setuju"
+          showCloseButton={false}
+          onEscapeKeyDown={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => e.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>Rapat sedang dicatat</DialogTitle>
             <DialogDescription>{TEKS_PERSETUJUAN}</DialogDescription>

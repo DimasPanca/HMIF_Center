@@ -135,6 +135,23 @@ describe.skipIf(!adaDb)('aksi rapat daring', () => {
     expect(k.peserta!.find((x) => x.nama === 'Uji Aksi 3')?.catat_didukung).toBe(false);
   }, 60_000);
 
+  it('trek hanya boleh diumumkan untuk sesi SFU yang dibuat server untuk peserta itu', async () => {
+    const s = await import('../service');
+    const id = (await keadaan(0)).peserta!.find((x) => x.nama === 'Uji Aksi 3')!.id;
+    await jalan((tx) => s.setelSesiSfu(tx, id, 'sesi-asli-3'));
+    const trek = [{ nama: 'audio', jenis: 'audio' as const }];
+
+    const palsu = await aksi(2, { jenis: 'trek', sesi_sfu: 'sesi-orang-lain', trek });
+    expect(palsu.ok).toBe(false);
+    if (!palsu.ok) expect(palsu.kode).toBe('VALIDASI_GAGAL');
+    const [baris] = await jalan((tx) => tx.$queryRaw<{ sesi_sfu: string | null }[]>`
+      SELECT sesi_sfu FROM rapat_peserta WHERE id = ${id}::uuid`);
+    expect(baris!.sesi_sfu).toBe('sesi-asli-3');
+
+    expect((await aksi(2, { jenis: 'trek', sesi_sfu: 'sesi-asli-3', trek })).ok).toBe(true);
+    expect((await keadaan(0)).peserta!.find((x) => x.id === id)!.trek).toEqual(trek);
+  }, 60_000);
+
   it('bisukan mematikan mic & memberi cap waktu; keluar menandai KELUAR', async () => {
     await aksi(1, { jenis: 'perangkat', mic: true, kamera: false, layar: false });
     const id = (await keadaan(0)).peserta!.find((x) => x.nama === 'Uji Aksi 2')!.id;

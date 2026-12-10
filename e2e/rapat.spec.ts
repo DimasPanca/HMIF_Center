@@ -122,7 +122,11 @@ test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakh
   // Pencatatan: host menyalakan, tamu melihat banner & menyetujui, transkrip masuk lewat route tamu.
   await page.getByRole('button', { name: 'Mulai catat' }).click();
   await expect(tamu.getByTestId('rapat-catat-aktif')).toContainText('Sedang dicatat', TUNGGU);
+  // Menutup dengan Escape bukan persetujuan: dialog tetap terbuka sampai peserta memilih.
+  await tamu.keyboard.press('Escape');
+  await expect(tamu.getByTestId('rapat-catat-setuju')).toHaveAttribute('data-state', 'open');
   await tamu.getByRole('button', { name: 'Mengerti' }).click();
+  await expect(tamu.getByTestId('rapat-catat-setuju')).toBeHidden();
   const kirimTranskrip = await konteksTamu.request.post(`/api/rapat/${kode}/transkrip`, {
     data: { potongan: [{ teks: 'Kita sepakat jadwal baru minggu depan.', mulai_pada: new Date().toISOString() }] },
   });

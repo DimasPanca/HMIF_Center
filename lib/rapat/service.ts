@@ -415,10 +415,14 @@ export async function aksi(
     case 'perangkat':
       await tx.$executeRaw`UPDATE rapat_peserta SET mic = ${a.mic}, kamera = ${a.kamera}, layar = ${a.layar} WHERE id = ${saya.id}::uuid`;
       break;
-    case 'trek':
-      await tx.$executeRaw`UPDATE rapat_peserta SET sesi_sfu = ${a.sesi_sfu}, trek = ${JSON.stringify(a.trek)}::jsonb
-        WHERE id = ${saya.id}::uuid`;
+    case 'trek': {
+      // Sesi SFU hanya diset server (route /sfu → setelSesiSfu). Klien tidak boleh menunjuk sesi lain: itu akan
+      // membuka trek/kendali sesi peserta lain atau rapat lain lewat proksi SFU.
+      const n = await tx.$executeRaw`UPDATE rapat_peserta SET trek = ${JSON.stringify(a.trek)}::jsonb
+        WHERE id = ${saya.id}::uuid AND sesi_sfu = ${a.sesi_sfu}`;
+      if (n === 0) return gagalRapat('VALIDASI_GAGAL', 'Sesi media tidak cocok. Muat ulang halaman rapat.');
       break;
+    }
     case 'izinkan': {
       const [t] = await tx.$queryRaw<{ status: StatusPeserta }[]>`
         SELECT status FROM rapat_peserta WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid FOR UPDATE`;
