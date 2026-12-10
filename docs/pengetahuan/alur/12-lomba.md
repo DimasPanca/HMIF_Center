@@ -19,6 +19,7 @@
 
 ## Status dan siapa yang menindaklanjuti
 - Temuan otomatis berlabel "Otomatis · <situs>" sampai pengurus menandainya terverifikasi atau menolaknya.
+- Temuan dari Instagram (@infolomba, @csrelatedcompetitions) berlabel "Otomatis · instagram @akun". Datanya dibaca AI dari caption postingan oleh skrip harian di laptop pengurus (`scripts/ig-lomba`), jadi cek dulu sebelum disebarkan. Lomba khusus siswa SD/SMP/SMA tidak dimasukkan.
 
 ## Kesalahan umum
 - Tautan tidak sah → periksa alamat pendaftarannya.

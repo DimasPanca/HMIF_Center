@@ -66,6 +66,16 @@ describe('rapikanDraf (ADR-082)', () => {
   });
 });
 
+describe('untukMahasiswa', () => {
+  it('false hanya bila AI tegas menyebut mahasiswa tidak boleh ikut', async () => {
+    const { untukMahasiswa } = await import('../urai-ekstrak');
+    expect(untukMahasiswa('{"nama":"A","mahasiswa":false}')).toBe(false);
+    expect(untukMahasiswa('{"nama":"A","mahasiswa":true}')).toBe(true);
+    expect(untukMahasiswa('{"nama":"A"}')).toBe(true);
+    expect(untukMahasiswa('bukan json')).toBe(true);
+  });
+});
+
 describe('cekPoster', () => {
   it('menerima JPEG/PNG/WebP sampai 4 MB, menolak selainnya', () => {
     expect(cekPoster({ type: 'image/jpeg', size: 1000 })).toBeNull();

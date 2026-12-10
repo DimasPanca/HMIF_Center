@@ -75,3 +75,8 @@ desktop.ini
 
 # Ruang kerja eksekusi rencana (superpowers)
 .superpowers/
+
+# Alat lokal impor caption IG (ADR-083)
+scripts/ig-lomba/terlihat.json
+scripts/ig-lomba/.venv/
+scripts/ig-lomba/__pycache__/

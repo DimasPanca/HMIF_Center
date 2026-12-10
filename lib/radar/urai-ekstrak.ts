@@ -81,12 +81,13 @@ export function instruksiEkstrak(hariIni: string, jenis: 'AKADEMIK' | 'NON_AKADE
     `Hari ini ${hariIni}. Daftar ini untuk lomba ${jenis === 'AKADEMIK' ? 'akademik' : 'non-akademik (olahraga, seni, e-sport, dsb.)'}.`,
     'Balas HANYA satu objek JSON tanpa teks lain, dengan kunci:',
     '{"nama": string, "penyelenggara": string, "bidang": string, "kategori": "Internasional"|"Nasional"|"Regional"|"Lokal",',
-    ' "tenggat": "YYYY-MM-DD" atau "", "tenggat_teks": string, "tautan": string, "keterangan": string}',
+    ' "tenggat": "YYYY-MM-DD" atau "", "tenggat_teks": string, "tautan": string, "keterangan": string, "mahasiswa": boolean}',
     '- nama: nama resmi lomba, tanpa emoji. Bila tidak terbaca, isi "".',
     '- tenggat: batas akhir PENDAFTARAN. Bila tahun tidak tertulis, pilih tahun terdekat setelah hari ini. Bila tidak ada, "".',
     '- tenggat_teks: tenggat seperti tertulis di poster (mis. "20 Desember 2026" atau "Gelombang 1: 5 Jan").',
     '- tautan: link pendaftaran/guidebook lengkap dengan https:// bila ada (bit.ly, linktr.ee, situs). Jangan mengarang.',
     '- keterangan: ringkas 1-4 kalimat: hadiah, biaya pendaftaran, sasaran peserta, tahapan penting.',
+    '- mahasiswa: false HANYA bila jelas khusus siswa SD/SMP/SMA atau umum non-mahasiswa; selain itu true.',
     'Jangan menebak data yang tidak ada di poster/caption; kosongkan saja.',
   ].join('\n');
 }
@@ -104,6 +105,18 @@ function tautanSah(v: unknown): string {
   const t = v.trim();
   const cek = periksaUrl(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`);
   return 'url' in cek ? cek.url : '';
+}
+
+/** `false` hanya bila AI tegas menyebut mahasiswa tidak boleh ikut (lomba khusus siswa sekolah). */
+export function untukMahasiswa(teksAi: string): boolean {
+  const awal = teksAi.indexOf('{');
+  const akhir = teksAi.lastIndexOf('}');
+  if (awal < 0 || akhir <= awal) return true;
+  try {
+    return (JSON.parse(teksAi.slice(awal, akhir + 1)) as { mahasiswa?: unknown }).mahasiswa !== false;
+  } catch {
+    return true;
+  }
 }
 
 /** Jawaban AI → draf form. `null` bila bukan JSON atau nama lomba tidak terbaca. */

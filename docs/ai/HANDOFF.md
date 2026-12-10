@@ -26,6 +26,11 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
+- **2026-12-10, impor caption Instagram (ADR-083):** skrip lokal `scripts/ig-lomba/ambil_ig.py`
+  (Instaloader, tanpa login) membaca caption terbaru @infolomba dan @csrelatedcompetitions, mengirim ke
+  `POST /api/cron/lomba-ig` (`Bearer IG_IMPOR_SECRET`); server membaca dengan AI dan menyimpan
+  `KANDIDAT_AI` (`validasi.pos_ig`, asal "instagram @akun"); lomba khusus siswa sekolah disaring.
+  Pemilik perlu mengisi `IG_IMPOR_SECRET` di Vercel + `.env` skrip, lalu Task Scheduler harian.
 - **2026-12-09, info lomba hybrid (ADR-082):** tombol **Dari poster / link** di tab Lomba (Internal,
   RnD, Minat Bakat). Poster atau link (postingan IG publik dibaca lewat `og:description`/`og:image`, tanpa
   login) → `POST /api/lomba/ekstrak` → rantai AI Dhana dengan gambar → form Tambah lomba terisi; simpan
