@@ -26,6 +26,7 @@ import type { Prisma } from '@prisma/client';
 
 import type { TxKlien } from '@/lib/db/with-audit-context';
 
+import { bersihkanLama as bersihkanAntreanIg } from '@/lib/ig/antrean';
 import { akhiriRapatBasi, bersihkanRapatLama } from '@/lib/rapat/service';
 
 import { lepasKunciSelesai, type HasilLepasKunci } from './lepas-kunci';
@@ -68,6 +69,8 @@ export async function jalankanCronHarian(tx: TxKlien): Promise<RingkasanCron> {
   // ADR-084: rapat daring yang terlupa diakhiri, lalu transkrip & chat rapat yang selesai >30 hari.
   await akhiriRapatBasi(tx);
   await bersihkanRapatLama(tx);
+  // ADR-085: baris antrean Instagram yang selesai > 90 hari (caption & media sudah dikosongkan saat selesai).
+  await bersihkanAntreanIg(tx);
 
   return ringkasan;
 }

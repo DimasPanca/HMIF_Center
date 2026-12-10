@@ -81,6 +81,8 @@ describe('jalankanCronHarian', () => {
     // ADR-084: rapat daring basi diakhiri & transkrip lama dibersihkan.
     expect(adaSql(panggilan, "r.status = 'AKTIF'")).toBe(true);
     expect(adaSql(panggilan, 'DELETE FROM rapat_transkrip')).toBe(true);
+    // ADR-085: antrean Instagram yang selesai > 90 hari dihapus.
+    expect(adaSql(panggilan, 'DELETE FROM ig_antrean')).toBe(true);
     // Audit CRON dengan ringkasan ('CRON' adalah literal di SQL, bukan param).
     expect(panggilan.some((p) => p.sql.includes('INSERT INTO audit_log') && p.sql.includes("'CRON'"))).toBe(true);
     expect(r.tanggal).toBe('2026-09-11');

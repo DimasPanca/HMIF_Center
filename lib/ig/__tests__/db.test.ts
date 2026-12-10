@@ -6,3 +6,4 @@
 import './migrasi-db.suite';
 import './antrean-db.suite';
 import './jalan-db.suite';
+import './panel-db.suite';

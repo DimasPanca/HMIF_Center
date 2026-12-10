@@ -301,8 +301,9 @@ export async function hitungAntrean(): Promise<HitunganAntrean> {
   return { antre: s?.antre ?? 0, diproses: s?.diproses ?? 0, gagal: s?.gagal ?? 0, selesai7: Object.fromEntries(hasil.map((h) => [h.hasil, h.n])) };
 }
 
-export async function bersihkanLama(): Promise<number> {
-  return db.$executeRaw`
+/** Retensi 90 hari (kepatuhan Meta §8). `k`: transaksi cron harian, atau klien bawaan. */
+export async function bersihkanLama(k: Pick<typeof db, '$executeRaw'> = db): Promise<number> {
+  return k.$executeRaw`
     DELETE FROM ig_antrean
     WHERE status IN ('SELESAI', 'GAGAL', 'KEDALUWARSA') AND coalesce(selesai_pada, created_at) < now() - interval '90 days'`;
 }
