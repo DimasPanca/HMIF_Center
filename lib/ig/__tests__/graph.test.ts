@@ -84,7 +84,7 @@ describe('bagian murni', () => {
 
 describe('ambilHalaman', () => {
   it('mengurai postingan, gambar, dan kursor; URL memuat appsecret_proof', async () => {
-    const f = vi.fn(async (..._a: unknown[]) => jawab(JAWABAN, 200, { 'x-app-usage': '{"call_count":3,"total_cputime":1,"total_time":2}' }));
+    const f = vi.fn<(u: string) => Promise<Response>>(async () => jawab(JAWABAN, 200, { 'x-app-usage': '{"call_count":3,"total_cputime":1,"total_time":2}' }));
     const r = await ambilHalaman(K, 'infolomba', 25, undefined, { ambil: f as unknown as typeof fetch, tidur });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
