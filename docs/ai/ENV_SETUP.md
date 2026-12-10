@@ -76,6 +76,9 @@ Bucket tidak pernah dibuka publik langsung; rute aplikasi menolak key di luar pr
 | `OPENROUTER_API_KEY` | openrouter.ai → Keys (`sk-or-…`) | **RAHASIA.** Cadangan keempat Dhana. Model: `OPENROUTER_MODEL`, bawaan `openai/gpt-4o-mini` (memakai saldo OpenRouter). |
 | `NVIDIA_API_KEY` | build.nvidia.com → Get API Key (`nvapi-…`) | **RAHASIA.** Cadangan terakhir (ADR-080), kredit uji terbatas. Model: `NVIDIA_MODEL`, bawaan `meta/llama-3.3-70b-instruct`. |
 | `DHANA_PENYEDIA` | — | Hanya uji lokal/e2e: `palsu` memakai penyedia palsu deterministik. Diabaikan di produksi; **jangan** diisi di Vercel. |
+| `CF_REALTIME_APP_ID` + `CF_REALTIME_APP_TOKEN` | dash.cloudflare.com → Realtime → SFU → *Create application* (App ID + App token) | **RAHASIA.** Media Rapat Daring (ADR-084), gratis 1.000 GB/bulan bersama TURN. Kosong = halaman Rapat menampilkan "belum disiapkan Admin". |
+| `CF_TURN_KEY_ID` + `CF_TURN_KEY_TOKEN` | dash.cloudflare.com → Realtime → TURN → *Create TURN key* | **RAHASIA.** Opsional, untuk jaringan ketat (kampus). Kosong = STUN saja. |
+| `RAPAT_SFU` | — | Hanya uji lokal/e2e: `palsu` = rapat tanpa media. Diabaikan di produksi; **jangan** diisi di Vercel. |
 
 ### 1.4 Extension database
 
