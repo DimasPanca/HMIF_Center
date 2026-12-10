@@ -1,6 +1,6 @@
 /**
  * ADR-085 migrasi 069: kolom detail lomba dan tabel antrean Instagram. Hanya hmif_uji:
- * `npm run uji -- npx vitest run lib/ig/__tests__/migrasi-db.test.ts`.
+ * `npm run uji -- npx vitest run lib/ig/__tests__/db.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 

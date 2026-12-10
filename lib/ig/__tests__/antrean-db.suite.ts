@@ -1,6 +1,6 @@
 /**
  * Antrean persisten Instagram (ADR-085, spec §5.3–5.4). Hanya hmif_uji:
- * `npm run uji -- npx vitest run lib/ig/__tests__/antrean-db.test.ts`.
+ * `npm run uji -- npx vitest run lib/ig/__tests__/db.test.ts`.
  */
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 

@@ -1,7 +1,7 @@
 /**
  * Satu jalan impor Instagram terhadap DB uji (ADR-085): antrean → AI tiruan → dedup → lomba. Graph API dan AI
  * ditiru; ini menguji SQL & alur, bukan integrasi Meta. Hanya hmif_uji:
- * `npm run uji -- npx vitest run lib/ig/__tests__/jalan-db.test.ts`.
+ * `npm run uji -- npx vitest run lib/ig/__tests__/db.test.ts`.
  */
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
