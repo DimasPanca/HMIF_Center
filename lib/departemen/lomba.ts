@@ -36,6 +36,26 @@ export function bolehTulisLomba(s: SubjekAkses, jenis: JenisLomba): boolean {
 }
 
 const teks = (maks: number) => z.string().trim().max(maks).default('');
+const tanggalOpsional = (pesan: string) =>
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, pesan)
+    .optional()
+    .or(z.literal(''))
+    .transform((v) => (v ? v : null));
+
+export const FORMAT_LOMBA = ['ONLINE', 'OFFLINE', 'HIBRIDA'] as const;
+export type FormatLomba = (typeof FORMAT_LOMBA)[number];
+/** Kolom detail (migrasi 069, ADR-085): teks bebas, kosong = tidak diketahui. */
+export const KOLOM_DETAIL_TEKS = {
+  pelaksanaan_teks: 200,
+  biaya: 200,
+  hadiah: 500,
+  lokasi: 200,
+  sasaran: 300,
+  tema: 300,
+  edisi: 50,
+} as const;
 
 export const SkemaLomba = z.object({
   jenis: z.enum(JENIS_LOMBA),
@@ -53,6 +73,21 @@ export const SkemaLomba = z.object({
   tenggat_teks: teks(200),
   tautan: z.string().trim().min(1, 'Isi tautan pendaftaran.').max(1000),
   catatan: teks(2000),
+  buka_daftar: tanggalOpsional('Tanggal buka pendaftaran tidak sah.'),
+  pelaksanaan: tanggalOpsional('Tanggal pelaksanaan tidak sah.'),
+  pelaksanaan_teks: teks(200),
+  biaya: teks(200),
+  hadiah: teks(500),
+  format: z
+    .enum(FORMAT_LOMBA)
+    .optional()
+    .or(z.literal(''))
+    .transform((v) => (v ? v : null)),
+  lokasi: teks(200),
+  sasaran: teks(300),
+  tema: teks(300),
+  tautan_panduan: teks(1000),
+  edisi: teks(50),
 });
 
 export interface Lomba {
@@ -69,6 +104,17 @@ export interface Lomba {
   catatan: string;
   status: 'MANUAL' | 'KANDIDAT_AI' | 'TERVERIFIKASI' | 'DITOLAK';
   validasi: HasilValidasi | null;
+  buka_daftar: string | null;
+  pelaksanaan: string | null;
+  pelaksanaan_teks: string | null;
+  biaya: string | null;
+  hadiah: string | null;
+  format: FormatLomba | null;
+  lokasi: string | null;
+  sasaran: string | null;
+  tema: string | null;
+  tautan_panduan: string | null;
+  edisi: string | null;
 }
 
 /** `bulan` = `YYYY-MM`: lomba yang tenggatnya jatuh di bulan itu (atau tanpa tenggat bila `null`). */
@@ -78,17 +124,18 @@ export async function daftarLomba(
   bulan: string | null,
 ): Promise<Lomba[]> {
   const saring = bulan && /^\d{4}-\d{2}$/.test(bulan) ? bulan : null;
-  const baris = await db.$queryRaw<(Omit<Lomba, 'tenggat'> & { tenggat: Date | null })[]>`
-    SELECT id::text, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, status, validasi
+  const baris = await db.$queryRaw<
+    (Omit<Lomba, 'tenggat' | 'buka_daftar' | 'pelaksanaan'> & { tenggat: Date | null; buka_daftar: Date | null; pelaksanaan: Date | null })[]
+  >`
+    SELECT id::text, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, status, validasi,
+      buka_daftar, pelaksanaan, pelaksanaan_teks, biaya, hadiah, format, lokasi, sasaran, tema, tautan_panduan, edisi
     FROM lomba
     WHERE periode_id = ${periodeId}::uuid AND jenis = ${jenis} AND status <> 'DITOLAK'
       AND (${saring}::text IS NULL OR to_char(tenggat, 'YYYY-MM') = ${saring}::text)
     ORDER BY tenggat NULLS LAST, nama
     LIMIT 1000`;
-  return baris.map((b) => ({
-    ...b,
-    tenggat: b.tenggat ? b.tenggat.toISOString().slice(0, 10) : null,
-  }));
+  const tgl = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+  return baris.map((b) => ({ ...b, tenggat: tgl(b.tenggat), buka_daftar: tgl(b.buka_daftar), pelaksanaan: tgl(b.pelaksanaan) }));
 }
 
 export async function simpanLomba(
@@ -112,7 +159,14 @@ export async function simpanLomba(
     };
   const url = periksaUrl(p.data.tautan);
   if ('alasan' in url) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: url.alasan.pesan };
+  let panduan: string | null = null;
+  if (p.data.tautan_panduan) {
+    const cek = periksaUrl(p.data.tautan_panduan);
+    if ('alasan' in cek) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: `Tautan panduan: ${cek.alasan.pesan}` };
+    panduan = cek.url;
+  }
   const d = p.data;
+  const isi = (v: string) => (v ? v : null);
   try {
     if (id) {
       if (!z.uuid().safeParse(id).success)
@@ -120,16 +174,21 @@ export async function simpanLomba(
       const n = await tx.$executeRaw`
         UPDATE lomba SET nama = ${d.nama}, kategori = ${d.kategori}, bidang = ${d.bidang}, penyelenggara = ${d.penyelenggara},
           keterangan = ${d.keterangan}, tenggat = ${d.tenggat}::date, tenggat_teks = ${d.tenggat_teks}, tautan = ${url.url},
-          catatan = ${d.catatan}
+          catatan = ${d.catatan}, buka_daftar = ${d.buka_daftar}::date, pelaksanaan = ${d.pelaksanaan}::date,
+          pelaksanaan_teks = ${isi(d.pelaksanaan_teks)}, biaya = ${isi(d.biaya)}, hadiah = ${isi(d.hadiah)}, format = ${d.format},
+          lokasi = ${isi(d.lokasi)}, sasaran = ${isi(d.sasaran)}, tema = ${isi(d.tema)}, tautan_panduan = ${panduan}, edisi = ${isi(d.edisi)}
         WHERE id = ${id}::uuid AND periode_id = ${konteks.periodeId}::uuid AND jenis = ${d.jenis}`;
       return n
         ? { ok: true, nilai: { id } }
         : { ok: false, kode: 'TIDAK_DITEMUKAN', pesan: 'Lomba tidak ditemukan.' };
     }
     const [b] = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO lomba (periode_id, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, dibuat_oleh)
+      INSERT INTO lomba (periode_id, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, dibuat_oleh,
+        buka_daftar, pelaksanaan, pelaksanaan_teks, biaya, hadiah, format, lokasi, sasaran, tema, tautan_panduan, edisi)
       VALUES (${konteks.periodeId}::uuid, ${d.jenis}, ${d.nama}, ${d.kategori}, ${d.bidang}, ${d.penyelenggara}, ${d.keterangan},
-              ${d.tenggat}::date, ${d.tenggat_teks}, ${url.url}, ${d.catatan}, ${konteks.sesi.userId}::uuid)
+              ${d.tenggat}::date, ${d.tenggat_teks}, ${url.url}, ${d.catatan}, ${konteks.sesi.userId}::uuid,
+              ${d.buka_daftar}::date, ${d.pelaksanaan}::date, ${isi(d.pelaksanaan_teks)}, ${isi(d.biaya)}, ${isi(d.hadiah)}, ${d.format},
+              ${isi(d.lokasi)}, ${isi(d.sasaran)}, ${isi(d.tema)}, ${panduan}, ${isi(d.edisi)})
       RETURNING id::text`;
     return { ok: true, nilai: { id: b!.id } };
   } catch (e) {

@@ -73,6 +73,31 @@ export interface LombaTampil {
   catatan: string;
   status: 'MANUAL' | 'KANDIDAT_AI' | 'TERVERIFIKASI' | 'DITOLAK';
   validasi: Validasi | null;
+  buka_daftar?: string | null;
+  pelaksanaan?: string | null;
+  pelaksanaan_teks?: string | null;
+  biaya?: string | null;
+  hadiah?: string | null;
+  format?: string | null;
+  lokasi?: string | null;
+  sasaran?: string | null;
+  tema?: string | null;
+  tautan_panduan?: string | null;
+  edisi?: string | null;
+}
+
+const LABEL_FORMAT: Record<string, string> = { ONLINE: 'Daring', OFFLINE: 'Luring', HIBRIDA: 'Hibrida' };
+
+/** Ringkasan kolom detail yang terisi (ADR-085), untuk baris daftar. */
+function ringkasDetail(l: LombaTampil): string[] {
+  return [
+    l.format ? LABEL_FORMAT[l.format] ?? l.format : '',
+    l.lokasi ?? '',
+    l.biaya ? `Biaya: ${l.biaya}` : '',
+    l.hadiah ? `Hadiah: ${l.hadiah}` : '',
+    l.pelaksanaan_teks || (l.pelaksanaan ? `Pelaksanaan ${l.pelaksanaan}` : ''),
+    l.sasaran ? `Peserta: ${l.sasaran}` : '',
+  ].filter(Boolean);
 }
 
 const BULAN = [
@@ -105,7 +130,28 @@ const KOSONG = {
   tenggat_teks: '',
   tautan: '',
   catatan: '',
+  buka_daftar: '',
+  pelaksanaan: '',
+  pelaksanaan_teks: '',
+  biaya: '',
+  hadiah: '',
+  format: '',
+  lokasi: '',
+  sasaran: '',
+  tema: '',
+  tautan_panduan: '',
+  edisi: '',
 };
+
+/** Nilai form dari lomba tersimpan: kolom kosong (null) menjadi ''. */
+function nilaiDari(l: LombaTampil): typeof KOSONG {
+  const n = { ...KOSONG };
+  for (const k of Object.keys(KOSONG) as (keyof typeof KOSONG)[]) {
+    const v = (l as unknown as Record<string, unknown>)[k];
+    if (typeof v === 'string') n[k] = v;
+  }
+  return n;
+}
 
 export function FormLomba({
   jenis,
@@ -123,9 +169,9 @@ export function FormLomba({
   const sunting = awal && awal !== 'baru' ? awal : null;
   const [nilai, setNilai] = useState(() =>
     sunting
-      ? { ...KOSONG, ...sunting, tenggat: sunting.tenggat ?? '' }
+      ? nilaiDari(sunting)
       : isian
-        ? { ...KOSONG, ...isian }
+        ? nilaiDari(isian as unknown as LombaTampil)
         : { ...KOSONG, kategori: jenis === 'NON_AKADEMIK' ? 'Regional' : KOSONG.kategori },
   );
   const [proses, setProses] = useState(false);
@@ -231,6 +277,33 @@ export function FormLomba({
             </div>
             <div className="sm:col-span-2">{kolom('catatan', 'Catatan', { maxLength: 2000 })}</div>
           </div>
+          <details className="rounded-md border border-default px-3 py-2" open={ringkasDetail(nilai as unknown as LombaTampil).length > 0 || !!nilai.buka_daftar}>
+            <summary className="cursor-pointer text-[13px] font-medium text-secondary">Detail lomba</summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {kolom('buka_daftar', 'Buka pendaftaran', { type: 'date' })}
+              {kolom('pelaksanaan', 'Tanggal pelaksanaan', { type: 'date' })}
+              {kolom('pelaksanaan_teks', 'Pelaksanaan (teks dari sumber)', { maxLength: 200, placeholder: 'Final 20–21 Feb 2027' })}
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${id}-format`}>Format</Label>
+                <Select id={`${id}-format`} placeholder="Belum diketahui" value={nilai.format} onChange={(e) => ubah('format', e.target.value)}>
+                  {Object.entries(LABEL_FORMAT).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {kolom('lokasi', 'Lokasi', { maxLength: 200 })}
+              {kolom('biaya', 'Biaya pendaftaran', { maxLength: 200, placeholder: 'Gratis / Rp100.000 per tim' })}
+              {kolom('hadiah', 'Hadiah', { maxLength: 500 })}
+              {kolom('sasaran', 'Sasaran peserta', { maxLength: 300, placeholder: 'Mahasiswa D3/S1 se-Indonesia' })}
+              {kolom('tema', 'Tema', { maxLength: 300 })}
+              {kolom('edisi', 'Edisi', { maxLength: 50, placeholder: '2027 / ke-5' })}
+              <div className="sm:col-span-2">
+                {kolom('tautan_panduan', 'Link panduan (guidebook)', { type: 'url', maxLength: 1000, placeholder: 'https://…' })}
+              </div>
+            </div>
+          </details>
           {galat ? (
             <p role="alert" className="text-[13px] text-danger">
               {galat}
@@ -493,6 +566,16 @@ export function PanelLomba({
                       {l.kategori}
                       {l.keterangan ? ` · ${l.keterangan}` : ''}
                     </p>
+                    {ringkasDetail(l).length ? (
+                      <p className="mt-0.5 text-[12px] text-secondary" data-testid="lomba-detail">
+                        {ringkasDetail(l).join(' · ')}
+                      </p>
+                    ) : null}
+                    {l.tautan_panduan ? (
+                      <a href={l.tautan_panduan} target="_blank" rel="noopener noreferrer" className="text-[12px] text-accent hover:underline">
+                        Panduan
+                      </a>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2.5 text-secondary" data-label="Bidang">
                     <span>{l.bidang || '-'}</span>

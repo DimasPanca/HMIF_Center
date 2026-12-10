@@ -187,6 +187,10 @@ describe('aksi notulensi, lomba, surat, ruangan (ADR-080)', () => {
     const a = REGISTRI['lomba.buat']!;
     const isi = a.skemaAi.parse({ jenis: 'AKADEMIK', nama: 'Gemastik 2027', penyelenggara: 'Puspresnas', tenggat: '2027-06-30', tautan: 'https://gemastik.kemdikbud.go.id' });
     expect(SkemaLomba.safeParse(a.langkah(isi, {})[0]!.body).success).toBe(true);
+    const detail = a.skemaAi.parse({ ...isi, hadiah: 'Rp10 juta', format: 'ONLINE', buka_daftar: '2027-03-01', tautan_panduan: 'https://contoh.id/panduan.pdf' });
+    const body = a.langkah(detail, {})[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ hadiah: 'Rp10 juta', format: 'ONLINE', buka_daftar: '2027-03-01' });
+    expect(SkemaLomba.safeParse(body).success).toBe(true);
   });
 
   it('surat.draf: body lolos SkemaDraftSurat; isi jadi HTML aman; jenis sensitif ditolak', async () => {

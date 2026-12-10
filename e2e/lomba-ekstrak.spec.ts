@@ -94,13 +94,19 @@ test('poster dibaca AI, form tambah lomba terisi, lalu disimpan', async ({ page 
   await expect(form.getByLabel('Nama kegiatan')).toHaveValue(NAMA_DRAF);
   await expect(form.getByLabel('Link pendaftaran')).toHaveValue('https://lomba-uji.example/daftar');
   await expect(form.getByLabel('Tanggal tenggat')).toHaveValue('2027-01-20');
+  // ADR-085: kolom detail di bagian berlipat.
+  await form.getByText('Detail lomba').click();
+  await form.getByLabel('Biaya pendaftaran').fill('Gratis');
+  await form.getByLabel('Format').selectOption('HIBRIDA');
   await form.getByRole('button', { name: 'Simpan' }).click();
   await expect(form).toBeHidden({ timeout: 30_000 });
 
-  const baris = await sql<{ status: string; tenggat: string; dibuat_oleh: string }[]>`
-    SELECT status, tenggat::text, dibuat_oleh::text FROM lomba WHERE nama = ${NAMA_DRAF}`;
-  expect(baris).toEqual([{ status: 'MANUAL', tenggat: '2027-01-20', dibuat_oleh: userId }]);
+  const baris = await sql<{ status: string; tenggat: string; dibuat_oleh: string; biaya: string; format: string }[]>`
+    SELECT status, tenggat::text, dibuat_oleh::text, biaya, format FROM lomba WHERE nama = ${NAMA_DRAF}`;
+  expect(baris).toEqual([{ status: 'MANUAL', tenggat: '2027-01-20', dibuat_oleh: userId, biaya: 'Gratis', format: 'HIBRIDA' }]);
 
   await page.goto('/ruang/internal?tab=lomba&bulan=2027-01');
   await expect(page.getByText(NAMA_DRAF)).toBeVisible();
+  const detail = page.getByTestId('lomba-detail').filter({ hasText: 'Gratis' });
+  await expect(detail).toContainText('Hibrida');
 });
