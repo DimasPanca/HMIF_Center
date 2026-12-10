@@ -26,6 +26,17 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
+- **2026-12-10, impor lomba lewat Instagram Graph API (ADR-085):** panel **Sumber Instagram** di tab Lomba
+  (`components/departemen/PanelSumberIg.tsx`). Business Discovery server-side (`lib/ig/graph.ts`) → antrean persisten
+  `ig_antrean` dengan kunci & checkpoint (`lib/ig/antrean.ts`) → AI caption dulu, poster bila perlu (`lib/ig/ekstrak.ts`)
+  → dedup bertingkat (`lib/ig/dedup.ts`) → `lomba` (`lib/ig/simpan.ts`); orkestrasi `lib/ig/jalan.ts`. Pemicu: radar
+  harian (`instagram`, terakhir), `/api/cron/lomba-ig-graph` (`CRON_SECRET`), tombol **Ambil sekarang**. Kolom detail
+  lomba baru (hadiah, biaya, format, dll.). Migrasi **069 belum diterapkan ke produksi** — kode di branch membaca
+  kolom baru, jadi jangan push ke main sebelum 069 diterapkan (izin pemilik). Uji tiruan:
+  `npm run uji -- npx vitest run lib/ig`, `npm run uji -- npm run test:e2e -- lomba-ig --project=desktop`.
+  **Integrasi belum boleh disebut berhasil** sampai `npm run uji -- npx tsx scripts/cek-ig-graph.ts infolomba
+  csrelatedcompetitions` lulus dengan token baru (langkah Meta: ENV_SETUP §1.5). Risiko tersisa: Developer Policy
+  6.2 Meta + URL kebijakan privasi (ADR-085 § Kepatuhan).
 - **2026-12-10, Rapat Daring (ADR-084):** menu **Rapat Daring** (`/rapat`): rapat video sampai 100 orang,
   tamu lewat `/gabung/[kode]` + ruang tunggu, bagi layar, chat, angkat tangan, reaksi, voting. Media lewat
   Cloudflare Realtime SFU (diproksi server, `lib/rapat/sfu.ts`); sinyal lewat cek berkala Neon

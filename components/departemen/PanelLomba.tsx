@@ -46,6 +46,7 @@ import type { DrafLomba } from '@/lib/radar/urai-ekstrak';
 
 import { panggil } from './aksi';
 import { DialogEkstrakLomba } from './DialogEkstrakLomba';
+import { PanelSumberIg } from './PanelSumberIg';
 
 interface Validasi {
   putusan: 'LULUS' | 'PERLU_CEK_MANUAL' | 'DITOLAK';
@@ -493,6 +494,7 @@ export function PanelLomba({
           : 'Lomba di Banten, Jabodetabek, sampai Bandung (e-sport dan lomba daring dari mana saja), diperbarui setiap hari.'}{' '}
         Buka tautannya sebelum disebarkan, lalu tandai terverifikasi atau tolak.
       </p>
+      {bolehTulis ? <PanelSumberIg /> : null}
       {sibuk === 'radar' ? (
         <p role="status" className="text-[13px] text-secondary">
           Mencari lomba di internet. Biasanya butuh sekitar satu menit…

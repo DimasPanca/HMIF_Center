@@ -93,6 +93,25 @@ seluruh anti-bentrok proker gagal (INV-09).
 
 ---
 
+### 1.5 Instagram Graph API — impor lomba (ADR-085)
+
+Kunci ada di tabel 1.3. Langkah pemilik di developers.facebook.com (aplikasi **ScrapersPro API**, tetap mode Development):
+
+1. **Graph API Explorer** → buat token User **baru** (token lama sempat terlihat di tangkapan layar) dengan izin
+   `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`, `pages_show_list`, `business_management`.
+2. **Access Token Debugger** → *Extend Access Token* → token User ±60 hari.
+3. Dengan token itu: `GET /me/accounts` → salin `access_token` milik Page `1528554640336812` (token Page jangka panjang).
+4. **App settings → Basic** → salin App ID dan App Secret.
+5. Isi `INSTAGRAM_ACCESS_TOKEN` (token Page dulu), `INSTAGRAM_BUSINESS_ACCOUNT_ID=17841413248416938`, `META_APP_ID`,
+   `META_APP_SECRET` di `.env.local`, lalu uji sungguhan ke database uji:
+   `npm run uji -- npx tsx scripts/cek-ig-graph.ts infolomba csrelatedcompetitions`
+   (kode keluar 0 = lulus; skrip tidak pernah mencetak token).
+6. Bila skrip melaporkan token ditolak (`TOKEN` / 190) → pakai token User jangka panjang dari langkah 2 dan catat
+   untuk diperbarui tiap ±55 hari (panel memperingatkan ≤ 14 hari sebelum habis).
+7. Setelah lulus: isi keempat kunci yang sama di Vercel (tandai **Sensitive**), lalu **Redeploy**.
+
+Jangan pernah menempel token di chat, berkas repo, atau tangkapan layar.
+
 ## 2. Aplikasi
 
 | Variable | Nilai | Cara mendapatkan |
