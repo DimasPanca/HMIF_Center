@@ -109,12 +109,20 @@ export const DRAF_LOMBA_PALSU = {
   keterangan: 'Hadiah total Rp5 juta. Gratis biaya pendaftaran.',
 };
 
+/** Ringkasan rapat palsu (ADR-084) untuk e2e Rapat Daring. */
+export const RINGKASAN_RAPAT_PALSU = {
+  ringkasan: 'Ringkasan palsu: rapat uji membahas jadwal kegiatan.',
+  keputusan: ['Jadwal baru disetujui'],
+  action_items: [{ tugas: 'Kirim undangan', pic_nama: null, deadline: null }],
+};
+
 export const penyediaPalsu: Penyedia = {
   nama: 'palsu',
   tersedia: palsuAktif,
   async tanya(sistem, pesan) {
     // Info lomba hybrid (ADR-082): draf tetap untuk e2e.
     if (sistem.includes('EKSTRAK_LOMBA')) return { status: 200, jawaban: JSON.stringify(DRAF_LOMBA_PALSU) };
+    if (sistem.includes('RINGKAS_RAPAT')) return { status: 200, jawaban: JSON.stringify(RINGKASAN_RAPAT_PALSU) };
     const terakhir = [...pesan].reverse().find((p) => p.peran === 'pengguna')?.teks ?? '';
     return { status: 200, jawaban: balas(terakhir) };
   },

@@ -26,6 +26,15 @@ Berkas kedaluwarsa lebih berbahaya daripada tidak ada — ia dipercaya.
 
 Bagian 1 dan seterusnya adalah catatan lama (September–Oktober) dan sebagian sudah usang.
 
+- **2026-12-10, Rapat Daring (ADR-084):** menu **Rapat Daring** (`/rapat`): rapat video sampai 100 orang,
+  tamu lewat `/gabung/[kode]` + ruang tunggu, bagi layar, chat, angkat tangan, reaksi, voting. Media lewat
+  Cloudflare Realtime SFU (diproksi server, `lib/rapat/sfu.ts`); sinyal lewat cek berkala Neon
+  (`/api/rapat/[kode]/keadaan` + `/aksi`) dengan pengaman kuota Vercel. Notulensi otomatis: host
+  **Mulai catat** → persetujuan peserta → Web Speech di peramban → `/transkrip`; saat diakhiri, ringkasan AI
+  di latar (`after()`) → `/rapat/[kode]/hasil` → **Jadikan notulensi** (form terisi). Migrasi 068.
+  Uji: `RAPAT_SFU=palsu DHANA_PENYEDIA=palsu npm run uji -- npx playwright test e2e/rapat.spec.ts`.
+  Pemilik masih harus: akun Cloudflare, aplikasi Realtime SFU + kunci TURN, 4 env `CF_*` di Vercel,
+  redeploy, lalu uji media nyata (kamera, suara, bagi layar) bersama.
 - **2026-12-10, impor caption Instagram (ADR-083):** skrip lokal `scripts/ig-lomba/ambil_ig.py`
   (Instaloader, tanpa login) membaca caption terbaru @infolomba dan @csrelatedcompetitions, mengirim ke
   `POST /api/cron/lomba-ig` (`Bearer IG_IMPOR_SECRET`); server membaca dengan AI dan menyimpan

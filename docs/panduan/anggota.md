@@ -98,6 +98,16 @@ Setelah disetujui (status **Terbit**), surat dapat diunduh di halaman yang sama
 Bila link Instagram tidak terbaca, unggah tangkapan layar posternya. Unggah poster lomba saja,
 bukan dokumen yang berisi data pribadi.
 
+### Rapat daring
+
+1. Buka **Rapat Daring** di menu, klik **Buat rapat**, isi judul, lalu **Masuk**.
+2. Klik **Salin tautan** dan bagikan. Tamu tanpa akun menunggu di tab **Ruang tunggu** sampai Anda
+   klik **Izinkan**.
+3. Untuk notulensi otomatis, klik **Mulai catat**. Semua peserta diberi tahu dan ucapan baru dicatat
+   setelah mereka menekan **Mengerti**. Pakai Chrome atau Edge supaya ucapan Anda tercatat.
+4. Setelah **Akhiri rapat**, buka **Lihat hasil rapat**, periksa ringkasan AI, lalu klik
+   **Jadikan notulensi** dan simpan.
+
 ## 6. Kanban
 
 ![Kanban di ponsel](img/kanban-ponsel.png)

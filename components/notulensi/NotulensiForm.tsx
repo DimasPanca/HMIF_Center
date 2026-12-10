@@ -17,6 +17,7 @@ import { Select } from '@/components/ui/select';
 import { ToastProvider, useToast } from '@/components/ui/toast';
 import type { ActionItemNotulensi, NotulensiDetail, Pengurus } from '@/lib/notulensi/service';
 import { SkemaBuatNotulensi, SkemaPerbaruiNotulensi, type StatusKehadiran } from '@/lib/notulensi/skema';
+import type { IsianNotulensi } from '@/lib/rapat/notulensi';
 import { formatTanggalPanjang, tanggalHariIniJakarta } from '@/lib/utils/format-tanggal';
 
 const HIMPUNAN = 'HIMPUNAN';
@@ -41,6 +42,8 @@ interface NotulensiFormProps {
   pilihanTujuan?: { himpunan: boolean; departemen: OpsiDepartemen[] };
   /** Seluruh departemen aktif — untuk tujuan action item & tautan Kanban. */
   departemen: OpsiDepartemen[];
+  /** Isian awal notulensi baru dari hasil Rapat Daring (ADR-084); diabaikan bila `awal` ada. */
+  isian?: IsianNotulensi;
 }
 
 interface Meta {
@@ -54,18 +57,27 @@ interface Meta {
   tujuan: string;
 }
 
-function metaAwal(awal: NotulensiDetail | null, pilihan: NotulensiFormProps['pilihanTujuan']): Meta {
+function metaAwal(
+  awal: NotulensiDetail | null,
+  pilihan: NotulensiFormProps['pilihanTujuan'],
+  isian?: IsianNotulensi,
+): Meta {
+  const dariRapat = awal ? undefined : isian;
+  const tujuanRapat =
+    dariRapat?.departemen_id && pilihan?.departemen.some((d) => d.id === dariRapat.departemen_id) ? dariRapat.departemen_id : null;
   return {
-    judul: awal?.judul ?? '',
-    tanggal: awal?.tanggal ?? tanggalHariIniJakarta(),
-    waktu_mulai: awal?.waktu_mulai ?? '',
-    waktu_selesai: awal?.waktu_selesai ?? '',
-    tempat: awal?.tempat ?? '',
+    judul: awal?.judul ?? dariRapat?.judul ?? '',
+    tanggal: awal?.tanggal ?? dariRapat?.tanggal ?? tanggalHariIniJakarta(),
+    waktu_mulai: awal?.waktu_mulai ?? dariRapat?.waktu_mulai ?? '',
+    waktu_selesai: awal?.waktu_selesai ?? dariRapat?.waktu_selesai ?? '',
+    tempat: awal?.tempat ?? dariRapat?.tempat ?? '',
     pemimpin_id: awal?.pemimpin_id ?? '',
     notulis_id: awal?.notulis_id ?? '',
     tujuan: awal
       ? (awal.departemen_id ?? HIMPUNAN)
-      : pilihan?.himpunan
+      : tujuanRapat
+        ? tujuanRapat
+        : pilihan?.himpunan
         ? HIMPUNAN
         : (pilihan?.departemen[0]?.id ?? ''),
   };
@@ -73,18 +85,31 @@ function metaAwal(awal: NotulensiDetail | null, pilihan: NotulensiFormProps['pil
 
 const kosongJadiNull = (v: string) => (v.trim() === '' ? null : v.trim());
 
-function Form({ awal, editable, pilihanTujuan, departemen }: NotulensiFormProps) {
+function Form({ awal, editable, pilihanTujuan, departemen, isian }: NotulensiFormProps) {
   const router = useRouter();
   const toast = useToast();
   const baru = awal === null;
 
-  const [meta, setMeta] = useState<Meta>(() => metaAwal(awal, pilihanTujuan));
-  const konten = useRef<JSONContent>((awal?.konten as JSONContent | undefined) ?? DOKUMEN_KOSONG);
-  const [keputusan, setKeputusan] = useState<string[]>(awal?.keputusan ?? []);
+  const dariRapat = awal ? undefined : isian;
+  const [meta, setMeta] = useState<Meta>(() => metaAwal(awal, pilihanTujuan, isian));
+  const konten = useRef<JSONContent>((awal?.konten as JSONContent | undefined) ?? dariRapat?.konten ?? DOKUMEN_KOSONG);
+  const [keputusan, setKeputusan] = useState<string[]>(awal?.keputusan ?? dariRapat?.keputusan ?? []);
   const [status, setStatus] = useState<Record<string, StatusKehadiran>>(() =>
-    Object.fromEntries((awal?.kehadiran ?? []).map((k) => [k.user_id, k.status])),
+    Object.fromEntries((awal?.kehadiran ?? dariRapat?.kehadiran ?? []).map((k) => [k.user_id, k.status])),
   );
-  const [items, setItems] = useState<ActionItemNotulensi[]>(awal?.action_items ?? []);
+  const [items, setItems] = useState<ActionItemNotulensi[]>(
+    () =>
+      awal?.action_items ??
+      (dariRapat?.action_items ?? []).map((a, i) => ({
+        id: `draf-rapat-${i + 1}`,
+        tugas: a.tugas,
+        pic_id: a.pic_id,
+        pic_nama: a.pic_nama,
+        deadline: a.deadline,
+        departemen_id: null,
+        kanban_card_id: null,
+      })),
+  );
   const [pengurus, setPengurus] = useState<Pengurus[]>([]);
   const [memuatPengurus, setMemuatPengurus] = useState(editable);
   const [galat, setGalat] = useState<Galat>({});

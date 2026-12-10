@@ -4,7 +4,8 @@
  *   RAPAT_SFU=palsu DHANA_PENYEDIA=palsu npm run uji -- npm run test:e2e -- rapat
  *
  * Host (pengurus sementara) membuat rapat → tamu membuka /gabung/<kode> dan menunggu → host mengizinkan → chat,
- * angkat tangan, voting → host mengakhiri → tamu melihat rapat berakhir. Menolak database produksi.
+ * angkat tangan, voting → host menyalakan pencatatan, tamu setuju, transkrip masuk → host mengakhiri → tamu melihat
+ * rapat berakhir → hasil rapat berisi ringkasan palsu → Jadikan notulensi membuka form terisi. Menolak database produksi.
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -51,6 +52,8 @@ test.beforeAll(async () => {
   userId = randomUUID();
   await sql`INSERT INTO app_user (id, nama_lengkap, nim, email, is_active) VALUES (${userId}::uuid, ${`Host Rapat ${nim}`}, ${nim}, ${`${nim}@uji.test`}, true)`;
   await sql`INSERT INTO user_role (user_id, periode_id, role, departemen_id) VALUES (${userId}::uuid, ${periode!.id}::uuid, 'ANGGOTA', ${dept!.id}::uuid)`;
+  // SEKUM boleh membuat notulensi — untuk langkah "Jadikan notulensi".
+  await sql`INSERT INTO user_role (user_id, periode_id, role, departemen_id) VALUES (${userId}::uuid, ${periode!.id}::uuid, 'SEKUM', NULL)`;
   await sql`INSERT INTO kredensial (user_id, password_hash) VALUES (${userId}::uuid, ${await hashSandi(PASSWORD_UJI)})`;
 });
 
@@ -59,6 +62,7 @@ test.afterAll(async () => {
   if (userId) {
     await sql`DELETE FROM rapat WHERE dibuat_oleh = ${userId}::uuid`;
     await sql`DELETE FROM sesi_login WHERE user_id = ${userId}::uuid`;
+    await sql`DELETE FROM user_role WHERE user_id = ${userId}::uuid`;
     await sql`UPDATE app_user SET is_active = false WHERE id = ${userId}::uuid`;
   }
   await sql.end();
@@ -115,8 +119,25 @@ test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakh
   await expect(votingTamu).toContainText('Ya · 1', TUNGGU);
   await expect(page.getByTestId('rapat-voting')).toContainText('Ya · 1', TUNGGU);
 
+  // Pencatatan: host menyalakan, tamu melihat banner & menyetujui, transkrip masuk lewat route tamu.
+  await page.getByRole('button', { name: 'Mulai catat' }).click();
+  await expect(tamu.getByTestId('rapat-catat-aktif')).toContainText('Sedang dicatat', TUNGGU);
+  await tamu.getByRole('button', { name: 'Mengerti' }).click();
+  const kirimTranskrip = await konteksTamu.request.post(`/api/rapat/${kode}/transkrip`, {
+    data: { potongan: [{ teks: 'Kita sepakat jadwal baru minggu depan.', mulai_pada: new Date().toISOString() }] },
+  });
+  expect(kirimTranskrip.ok()).toBe(true);
+
   await page.getByRole('button', { name: 'Akhiri' }).click();
   await page.getByRole('button', { name: 'Akhiri rapat' }).click();
   await expect(tamu.getByText('Rapat telah berakhir')).toBeVisible(TUNGGU);
   await konteksTamu.close();
+
+  // Hasil rapat: ringkasan palsu dibuat di latar setelah rapat diakhiri.
+  await page.getByRole('link', { name: 'Lihat hasil rapat' }).click();
+  await expect(page.getByTestId('rapat-hasil-ringkasan')).toContainText('Ringkasan palsu', { timeout: 90_000 });
+  await expect(page.getByTestId('rapat-hasil')).toContainText('Tamu Uji');
+  await page.getByTestId('rapat-jadikan-notulensi').click();
+  await expect(page.getByLabel('Judul rapat')).toHaveValue('Rapat Uji E2E', TUNGGU);
+  await expect(page.getByLabel('Tempat')).toHaveValue('Rapat daring HMIF Center');
 });

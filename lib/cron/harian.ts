@@ -26,6 +26,8 @@ import type { Prisma } from '@prisma/client';
 
 import type { TxKlien } from '@/lib/db/with-audit-context';
 
+import { akhiriRapatBasi, bersihkanRapatLama } from '@/lib/rapat/service';
+
 import { lepasKunciSelesai, type HasilLepasKunci } from './lepas-kunci';
 import { cekDeadline, type HasilCekDeadline } from './cek-deadline';
 
@@ -63,6 +65,9 @@ export async function jalankanCronHarian(tx: TxKlien): Promise<RingkasanCron> {
   await tx.$executeRaw`SELECT rate_limit_bersihkan()`;
   // ADR-078: sesi login yang sudah kedaluwarsa (migrasi 065).
   await tx.$executeRaw`SELECT sesi_login_bersihkan()`;
+  // ADR-084: rapat daring yang terlupa diakhiri, lalu transkrip & chat rapat yang selesai >30 hari.
+  await akhiriRapatBasi(tx);
+  await bersihkanRapatLama(tx);
 
   return ringkasan;
 }

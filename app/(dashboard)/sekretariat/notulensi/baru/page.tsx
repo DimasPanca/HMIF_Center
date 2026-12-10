@@ -6,11 +6,15 @@ import { NotulensiForm } from '@/components/notulensi/NotulensiForm';
 import { konteksSaatIni } from '@/lib/auth/guard';
 import { can } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/client';
-import { tujuanTulisNotulensi } from '@/lib/notulensi/service';
+import { withServiceContext } from '@/lib/db/with-audit-context';
+import { daftarPengurus, tujuanTulisNotulensi } from '@/lib/notulensi/service';
+import { isianNotulensiDari, type IsianNotulensi } from '@/lib/rapat/notulensi';
+import { hasilRapat } from '@/lib/rapat/service';
+import { KODE_RAPAT } from '@/lib/rapat/skema';
 
 export const dynamic = 'force-dynamic';
 
-export default async function NotulensiBaruPage() {
+export default async function NotulensiBaruPage({ searchParams }: { searchParams: Promise<{ rapat?: string | string[] }> }) {
   const konteks = await konteksSaatIni();
   if (!konteks?.sesi.isActive || !konteks.periodeId) redirect('/login');
   if (!can(konteks.roles, 'notulensi.create')) notFound();
@@ -26,6 +30,18 @@ export default async function NotulensiBaruPage() {
   const departemenTulis =
     tujuan.departemenIds === 'SEMUA' ? departemen : departemen.filter((d) => tujuan.departemenIds.includes(d.id));
   if (!tujuan.himpunan && departemenTulis.length === 0) notFound();
+
+  // ADR-084: "Jadikan notulensi" dari hasil Rapat Daring mengisi form; tetap harus disimpan oleh notulis.
+  const { rapat } = await searchParams;
+  const kodeRapat = Array.isArray(rapat) ? rapat[0] : rapat;
+  let isian: IsianNotulensi | undefined;
+  if (kodeRapat && KODE_RAPAT.test(kodeRapat)) {
+    const h = await withServiceContext((tx) => hasilRapat(tx, konteks, kodeRapat));
+    if (h.ok) {
+      const pengurus = await daftarPengurus(konteks, null);
+      isian = isianNotulensiDari(h.nilai, pengurus.map((p) => ({ id: p.user_id, nama: p.nama_lengkap })));
+    }
+  }
 
   return (
     <main className="min-h-dvh bg-app p-4 text-primary sm:p-6">
@@ -45,6 +61,7 @@ export default async function NotulensiBaruPage() {
           editable
           pilihanTujuan={{ himpunan: tujuan.himpunan, departemen: departemenTulis }}
           departemen={departemen}
+          isian={isian}
         />
       </div>
     </main>

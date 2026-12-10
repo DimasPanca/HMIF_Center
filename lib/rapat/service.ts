@@ -9,8 +9,11 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import type { Konteks } from '@/lib/auth/guard';
 import type { TxKlien } from '@/lib/db/with-audit-context';
+import { bolehTulisNotulensi } from '@/lib/notulensi/service';
 
 import { aksiHost, buatKursor, jedaCekMs, perkiraanPanggilan, statusKuota, uraiKursor } from './aturan';
+import type { HasilRapatData } from './notulensi';
+import type { BarisTranskrip, RingkasanRapat } from './ringkas';
 import {
   buatKodeRapat,
   KADALUARSA_PESERTA_DETIK,
@@ -19,6 +22,7 @@ import {
   MAKS_DURASI_MENIT,
   MAKS_PESERTA,
   type PeranRapat,
+  RETENSI_HARI,
   type PesanRapat,
   type PesertaRapat,
   SkemaAksi,
@@ -550,4 +554,118 @@ export async function daftarRapat(tx: TxKlien, periodeId: string): Promise<Ringk
     ORDER BY (r.status = 'AKTIF') DESC, r.mulai_pada DESC
     LIMIT 30`;
   return rows.map((r) => ({ ...r, mulai_pada: r.mulai_pada.toISOString(), selesai_pada: r.selesai_pada?.toISOString() ?? null }));
+}
+
+// ---------------------------------------------------------------------------
+// Hasil rapat, ringkasan, pembersihan (ADR-084)
+// ---------------------------------------------------------------------------
+
+/**
+ * Hasil rapat untuk halaman hasil & draf notulensi. Boleh dilihat host/co-host, pengurus yang pernah masuk, atau
+ * pengurus yang boleh menulis notulensi untuk tujuan rapat itu.
+ */
+export async function hasilRapat(tx: TxKlien, konteks: Konteks, kode: string): Promise<HasilRapat<HasilRapatData>> {
+  const [r] = await tx.$queryRaw<
+    {
+      id: string;
+      kode: string;
+      judul: string;
+      status: 'AKTIF' | 'SELESAI';
+      mulai_pada: Date;
+      selesai_pada: Date | null;
+      departemen_id: string | null;
+      pernah_catat: boolean;
+      dibuat_oleh: string;
+    }[]
+  >`
+    SELECT id::text, kode, judul, status, mulai_pada, selesai_pada, departemen_id::text, pernah_catat, dibuat_oleh::text
+    FROM rapat WHERE kode = ${kode}`;
+  if (!r) return gagalRapat('TIDAK_DITEMUKAN', 'Rapat tidak ditemukan.');
+  const [saya] = await tx.$queryRaw<{ peran: PeranRapat; masuk_pada: Date | null }[]>`
+    SELECT peran, masuk_pada FROM rapat_peserta WHERE rapat_id = ${r.id}::uuid AND user_id = ${konteks.sesi.userId}::uuid`;
+  const boleh =
+    r.dibuat_oleh === konteks.sesi.userId ||
+    (saya !== undefined && (saya.peran !== 'PESERTA' || saya.masuk_pada !== null)) ||
+    (await bolehTulisNotulensi(tx, konteks, r.departemen_id));
+  if (!boleh) return gagalRapat('DILARANG', 'Anda tidak hadir di rapat ini.');
+
+  const hadir = await tx.$queryRaw<{ user_id: string | null; nama: string; detik_hadir: number; catat_didukung: boolean }[]>`
+    SELECT p.user_id::text, coalesce(u.nama_lengkap, p.nama) AS nama, p.detik_hadir, p.catat_didukung
+    FROM rapat_peserta p LEFT JOIN app_user u ON u.id = p.user_id
+    WHERE p.rapat_id = ${r.id}::uuid AND p.masuk_pada IS NOT NULL
+    ORDER BY p.masuk_pada`;
+  const transkrip = await tx.$queryRaw<{ nama: string | null; teks: string; mulai_pada: Date }[]>`
+    SELECT p.nama, t.teks, t.mulai_pada
+    FROM rapat_transkrip t LEFT JOIN rapat_peserta p ON p.id = t.peserta_id
+    WHERE t.rapat_id = ${r.id}::uuid ORDER BY t.mulai_pada, t.id LIMIT 5000`;
+  const chat = await tx.$queryRaw<{ nama: string | null; isi: string; dibuat_pada: Date }[]>`
+    SELECT p.nama, m.isi, m.dibuat_pada
+    FROM rapat_pesan m LEFT JOIN rapat_peserta p ON p.id = m.peserta_id
+    WHERE m.rapat_id = ${r.id}::uuid AND m.jenis = 'CHAT' ORDER BY m.id LIMIT 2000`;
+  const voting = await tx.$queryRaw<{ pertanyaan: string; opsi: string[]; suara: number[] }[]>`
+    SELECT v.pertanyaan, v.opsi, coalesce(array_agg(s.opsi) FILTER (WHERE s.opsi IS NOT NULL), '{}') AS suara
+    FROM rapat_voting v LEFT JOIN rapat_suara s ON s.voting_id = v.id
+    WHERE v.rapat_id = ${r.id}::uuid GROUP BY v.id ORDER BY v.dibuat_pada`;
+  const [h] = await tx.$queryRaw<{ ringkasan: string; keputusan: string[]; action_items: RingkasanRapat['action_items'] }[]>`
+    SELECT ringkasan, keputusan, action_items FROM rapat_hasil WHERE rapat_id = ${r.id}::uuid`;
+
+  return {
+    ok: true,
+    nilai: {
+      rapat: {
+        kode: r.kode,
+        judul: r.judul,
+        status: r.status,
+        mulai_pada: r.mulai_pada.toISOString(),
+        selesai_pada: r.selesai_pada?.toISOString() ?? null,
+        departemen_id: r.departemen_id,
+        pernah_catat: r.pernah_catat,
+      },
+      kehadiran: hadir.flatMap((p) => (p.user_id ? [{ user_id: p.user_id, nama: p.nama, detik_hadir: p.detik_hadir }] : [])),
+      tamu: hadir.filter((p) => !p.user_id).map((p) => p.nama),
+      transkrip: transkrip.map((t) => ({ nama: t.nama ?? 'Peserta', teks: t.teks, waktu: t.mulai_pada.toISOString() })),
+      chat: chat.map((m) => ({ nama: m.nama ?? 'Peserta', isi: m.isi, dibuat_pada: m.dibuat_pada.toISOString() })),
+      voting: voting.map((v) => {
+        const jumlah = v.opsi.map(() => 0);
+        for (const o of v.suara) if (o >= 0 && o < jumlah.length) jumlah[o]! += 1;
+        return { pertanyaan: v.pertanyaan, opsi: v.opsi, jumlah };
+      }),
+      ringkasan: h ? { ringkasan: h.ringkasan, keputusan: h.keputusan, action_items: h.action_items } : null,
+      tak_tercatat: r.pernah_catat ? hadir.filter((p) => !p.catat_didukung).map((p) => p.nama) : [],
+    },
+  };
+}
+
+/** Transkrip rapat untuk dirangkum (tanpa pemeriksaan akses — pemanggil sudah memeriksa). */
+export async function transkripRapat(
+  tx: TxKlien,
+  kode: string,
+): Promise<{ id: string; judul: string; mulai_pada: Date; pernah_catat: boolean; baris: BarisTranskrip[] } | null> {
+  const [r] = await tx.$queryRaw<{ id: string; judul: string; mulai_pada: Date; pernah_catat: boolean }[]>`
+    SELECT id::text, judul, mulai_pada, pernah_catat FROM rapat WHERE kode = ${kode}`;
+  if (!r) return null;
+  const rows = await tx.$queryRaw<{ nama: string | null; teks: string; mulai_pada: Date }[]>`
+    SELECT p.nama, t.teks, t.mulai_pada FROM rapat_transkrip t LEFT JOIN rapat_peserta p ON p.id = t.peserta_id
+    WHERE t.rapat_id = ${r.id}::uuid ORDER BY t.mulai_pada, t.id LIMIT 5000`;
+  return { ...r, baris: rows.map((t) => ({ nama: t.nama ?? 'Peserta', teks: t.teks, waktu: t.mulai_pada.toISOString() })) };
+}
+
+export async function simpanRingkasan(tx: TxKlien, kode: string, ringkasan: RingkasanRapat, penyedia: string): Promise<void> {
+  await tx.$executeRaw`
+    INSERT INTO rapat_hasil (rapat_id, ringkasan, keputusan, action_items, penyedia)
+    SELECT id, ${ringkasan.ringkasan}, ${JSON.stringify(ringkasan.keputusan)}::jsonb, ${JSON.stringify(ringkasan.action_items)}::jsonb, ${penyedia}
+    FROM rapat WHERE kode = ${kode}
+    ON CONFLICT (rapat_id) DO UPDATE SET ringkasan = EXCLUDED.ringkasan, keputusan = EXCLUDED.keputusan,
+      action_items = EXCLUDED.action_items, penyedia = EXCLUDED.penyedia, dibuat_pada = now()`;
+}
+
+/** Hapus transkrip & pesan rapat yang selesai lebih dari 30 hari lalu (ringkasan & kehadiran tetap). */
+export async function bersihkanRapatLama(tx: TxKlien): Promise<number> {
+  const t = await tx.$executeRaw`
+    DELETE FROM rapat_transkrip WHERE rapat_id IN (
+      SELECT id FROM rapat WHERE status = 'SELESAI' AND selesai_pada < now() - make_interval(days => ${RETENSI_HARI}))`;
+  const m = await tx.$executeRaw`
+    DELETE FROM rapat_pesan WHERE rapat_id IN (
+      SELECT id FROM rapat WHERE status = 'SELESAI' AND selesai_pada < now() - make_interval(days => ${RETENSI_HARI}))`;
+  return t + m;
 }

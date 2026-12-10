@@ -14,6 +14,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { PesertaRapat } from '@/lib/rapat/skema';
 
+import { BannerCatat } from './BannerCatat';
 import { BilahKontrol } from './BilahKontrol';
 import { DialogVoting } from './DialogVoting';
 import { FormGabungTamu } from './FormGabungTamu';
@@ -22,6 +23,7 @@ import { PanelSamping } from './PanelSamping';
 import { PratinjauPerangkat } from './PratinjauPerangkat';
 import { PemutarAudio, UbinVideo } from './UbinVideo';
 import { useMediaRapat } from './useMediaRapat';
+import { usePencatat } from './usePencatat';
 import { useSaluranRapat } from './useSaluranRapat';
 
 const REAKSI_TAMPIL_MS = 6000;
@@ -62,6 +64,13 @@ export function RuangRapat({
     kirim: s.kirim,
     awal,
   });
+  // Persetujuan pencatatan berlaku per siklus: dimatikan lalu dinyalakan lagi → ditanya lagi.
+  const catat = k?.rapat.catat === true;
+  const [setujuCatat, setSetujuCatat] = useState(false);
+  useEffect(() => {
+    if (!catat) setSetujuCatat(false);
+  }, [catat]);
+  usePencatat({ kode, aktif: catat && setujuCatat && k?.saya.status === 'MASUK', micNyala: media.mic, kirim: s.kirim });
   const [sekarang, setSekarang] = useState(() => Date.now());
   const reaksi = s.pesan.filter((m) => m.jenis === 'REAKSI' && sekarang - Date.parse(m.dibuat_pada) < REAKSI_TAMPIL_MS);
   const adaReaksi = reaksi.length > 0;
@@ -209,11 +218,7 @@ export function RuangRapat({
         )}
       </header>
 
-      {k.rapat.catat && (
-        <p data-testid="rapat-catat-aktif" role="status" className="rounded-[8px] border border-default bg-subtle px-3 py-2 text-[13px]">
-          Sedang dicatat: ucapan peserta diubah menjadi teks untuk draf notulensi.
-        </p>
-      )}
+      <BannerCatat catat={k.rapat.catat} setuju={setujuCatat} onSetuju={() => setSetujuCatat(true)} onKeluar={() => void s.kirim({ jenis: 'keluar' })} />
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <main className="flex min-w-0 flex-col gap-3">
@@ -238,7 +243,11 @@ export function RuangRapat({
             onTangan={() => void s.kirim({ jenis: 'tangan', naik: saya.tangan_pada === null })}
             onReaksi={(emoji) => void s.kirim({ jenis: 'reaksi', emoji })}
             onVoting={() => setVoting(true)}
-            onCatat={() => void s.kirim({ jenis: 'catat', nyala: !k.rapat.catat })}
+            onCatat={() => {
+              // Host yang menyalakan pencatatan sudah tahu; tidak perlu ditanya lagi.
+              if (!k.rapat.catat) setSetujuCatat(true);
+              void s.kirim({ jenis: 'catat', nyala: !k.rapat.catat });
+            }}
             onSalin={() => void salin()}
             onKeluar={() => void s.kirim({ jenis: 'keluar' })}
             onAkhiri={() => void s.kirim({ jenis: 'akhiri' })}
