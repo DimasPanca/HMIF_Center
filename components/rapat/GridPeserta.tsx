@@ -5,10 +5,10 @@
  * (video/layar) bila ada. Test id: rapat-grid, rapat-ubin.
  */
 import { ChevronLeft, ChevronRight, Hand, MicOff, MonitorUp } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { halamanVideo, nomorTangan } from '@/lib/rapat/aturan';
+import { halamanVideo, nomorTangan, urutanGrid } from '@/lib/rapat/aturan';
 import type { PesertaRapat } from '@/lib/rapat/skema';
 
 const inisial = (nama: string) =>
@@ -22,17 +22,18 @@ const inisial = (nama: string) =>
 export function GridPeserta({
   peserta,
   sayaId,
+  halaman,
+  onHalaman,
   isiUbin,
 }: {
   peserta: PesertaRapat[];
   sayaId: string;
+  halaman: number;
+  onHalaman: (h: number) => void;
   isiUbin?: (p: PesertaRapat) => ReactNode;
 }) {
-  const [halaman, setHalaman] = useState(1);
-  const masuk = peserta.filter((p) => p.status === 'MASUK');
-  // Yang berbagi layar lebih dulu, lalu diri sendiri, lalu sesuai urutan masuk.
-  const urut = [...masuk].sort((a, b) => Number(b.layar) - Number(a.layar) || Number(b.id === sayaId) - Number(a.id === sayaId));
-  const { isi, jumlahHalaman } = halamanVideo(urut, halaman);
+  // Urutan yang sama dipakai rencanaTarik, supaya video yang ditarik = ubin yang tampil.
+  const { isi, jumlahHalaman } = halamanVideo(urutanGrid(peserta, sayaId), halaman);
   const kolom = isi.length <= 1 ? 'grid-cols-1' : isi.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4';
 
   return (
@@ -77,7 +78,7 @@ export function GridPeserta({
       </ul>
       {jumlahHalaman > 1 && (
         <div className="flex items-center justify-center gap-2 text-[13px] text-secondary tabular-nums">
-          <Button variant="ghost" size="icon-sm" aria-label="Halaman sebelumnya" disabled={halaman <= 1} onClick={() => setHalaman((h) => h - 1)}>
+          <Button variant="ghost" size="icon-sm" aria-label="Halaman sebelumnya" disabled={halaman <= 1} onClick={() => onHalaman(halaman - 1)}>
             <ChevronLeft className="size-4" aria-hidden="true" />
           </Button>
           {Math.min(halaman, jumlahHalaman)} / {jumlahHalaman}
@@ -86,7 +87,7 @@ export function GridPeserta({
             size="icon-sm"
             aria-label="Halaman berikutnya"
             disabled={halaman >= jumlahHalaman}
-            onClick={() => setHalaman((h) => h + 1)}
+            onClick={() => onHalaman(halaman + 1)}
           >
             <ChevronRight className="size-4" aria-hidden="true" />
           </Button>

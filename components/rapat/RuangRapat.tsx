@@ -19,6 +19,9 @@ import { DialogVoting } from './DialogVoting';
 import { FormGabungTamu } from './FormGabungTamu';
 import { GridPeserta } from './GridPeserta';
 import { PanelSamping } from './PanelSamping';
+import { PratinjauPerangkat } from './PratinjauPerangkat';
+import { PemutarAudio, UbinVideo } from './UbinVideo';
+import { useMediaRapat } from './useMediaRapat';
 import { useSaluranRapat } from './useSaluranRapat';
 
 const REAKSI_TAMPIL_MS = 6000;
@@ -27,6 +30,7 @@ export function RuangRapat({
   kode,
   mode,
   siap,
+  palsu,
   judul,
   selesai,
 }: {
@@ -47,6 +51,17 @@ export function RuangRapat({
   const k = s.keadaan;
 
   const saya: PesertaRapat | undefined = useMemo(() => s.peserta.find((p) => p.id === k?.saya.id), [s.peserta, k?.saya.id]);
+  const [halaman, setHalaman] = useState(1);
+  const [awal, setAwal] = useState({ mic: false, kamera: false });
+  const media = useMediaRapat(kode, {
+    aktif: k?.saya.status === 'MASUK' && k.rapat.status === 'AKTIF',
+    palsu,
+    saya,
+    peserta: s.peserta,
+    halaman,
+    kirim: s.kirim,
+    awal,
+  });
   const [sekarang, setSekarang] = useState(() => Date.now());
   const reaksi = s.pesan.filter((m) => m.jenis === 'REAKSI' && sekarang - Date.parse(m.dibuat_pada) < REAKSI_TAMPIL_MS);
   const adaReaksi = reaksi.length > 0;
@@ -136,6 +151,7 @@ export function RuangRapat({
             {s.galat}
           </p>
         )}
+        <PratinjauPerangkat nilai={awal} onUbah={setAwal} />
         {mode === 'tamu' && !keluar ? (
           <FormGabungTamu kode={kode} onMasuk={() => setPutaran((n) => n + 1)} />
         ) : (
@@ -161,8 +177,20 @@ export function RuangRapat({
   }
 
   const host = k.saya.peran !== 'PESERTA';
-  const perangkat = (ubah: Partial<Pick<PesertaRapat, 'mic' | 'kamera' | 'layar'>>) =>
-    void s.kirim({ jenis: 'perangkat', mic: saya.mic, kamera: saya.kamera, layar: saya.layar, ...ubah });
+  const isiUbin = (p: PesertaRapat) => {
+    if (p.id === saya.id) {
+      if (media.layar && media.aliranLayar) return <UbinVideo aliran={media.aliranLayar} label="Layar yang Anda bagikan" />;
+      if (media.kamera && media.aliranLokal) return <UbinVideo aliran={media.aliranLokal} cermin label="Kamera Anda" />;
+      return null;
+    }
+    const aliran = p.layar
+      ? media.aliranRemote.get(`${p.sesi_sfu}/layar`)
+      : p.kamera
+        ? media.aliranRemote.get(`${p.sesi_sfu}/video`)
+        : undefined;
+    return aliran ? <UbinVideo aliran={aliran} label={p.layar ? `Layar ${p.nama}` : `Kamera ${p.nama}`} /> : null;
+  };
+  const audio = [...media.aliranRemote].filter(([kunci]) => kunci.endsWith('/audio'));
 
   return (
     <div data-testid="rapat-ruang" className="mx-auto flex max-w-[110rem] flex-col gap-3 p-3 sm:p-4">
@@ -174,9 +202,9 @@ export function RuangRapat({
             {k.rapat.hemat && ' · mode hemat: pembaruan lebih jarang'}
           </p>
         </div>
-        {(info || s.galat) && (
+        {(info || s.galat || media.galatPerangkat) && (
           <p role="status" className="text-[13px] text-secondary">
-            {s.galat ?? info}
+            {s.galat ?? media.galatPerangkat ?? info}
           </p>
         )}
       </header>
@@ -189,7 +217,10 @@ export function RuangRapat({
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <main className="flex min-w-0 flex-col gap-3">
-          <GridPeserta peserta={s.peserta} sayaId={saya.id} />
+          <GridPeserta peserta={s.peserta} sayaId={saya.id} halaman={halaman} onHalaman={setHalaman} isiUbin={isiUbin} />
+          {audio.map(([kunci, aliran]) => (
+            <PemutarAudio key={kunci} aliran={aliran} />
+          ))}
           {reaksi.length > 0 && (
             <ul aria-label="Reaksi terbaru" className="flex flex-wrap justify-center gap-2 text-[13px]">
               {reaksi.slice(-6).map((m) => (
@@ -200,10 +231,10 @@ export function RuangRapat({
             </ul>
           )}
           <BilahKontrol
-            k={{ mic: saya.mic, kamera: saya.kamera, layar: saya.layar, tangan: saya.tangan_pada !== null, catat: k.rapat.catat, host }}
-            onMic={() => perangkat({ mic: !saya.mic })}
-            onKamera={() => perangkat({ kamera: !saya.kamera })}
-            onLayar={() => perangkat({ layar: !saya.layar })}
+            k={{ mic: media.mic, kamera: media.kamera, layar: media.layar, tangan: saya.tangan_pada !== null, catat: k.rapat.catat, host }}
+            onMic={() => media.setMic(!media.mic)}
+            onKamera={() => media.setKamera(!media.kamera)}
+            onLayar={() => media.bagiLayar(!media.layar)}
             onTangan={() => void s.kirim({ jenis: 'tangan', naik: saya.tangan_pada === null })}
             onReaksi={(emoji) => void s.kirim({ jenis: 'reaksi', emoji })}
             onVoting={() => setVoting(true)}

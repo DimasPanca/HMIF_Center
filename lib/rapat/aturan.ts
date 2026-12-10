@@ -72,3 +72,48 @@ export function uraiKursor(k: string | null): { revisi: number; pesan: number } 
   const m = k ? /^(-?\d+)\.(\d+)$/.exec(k) : null;
   return m ? { revisi: Number(m[1]), pesan: Number(m[2]) } : { revisi: -1, pesan: 0 };
 }
+
+/** Urutan ubin grid: yang berbagi layar lebih dulu, lalu diri sendiri, lalu urutan semula. Hanya peserta MASUK. */
+export function urutanGrid(peserta: PesertaRapat[], saya: string): PesertaRapat[] {
+  return peserta
+    .filter((p) => p.status === 'MASUK')
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => Number(b.p.layar) - Number(a.p.layar) || Number(b.p.id === saya) - Number(a.p.id === saya) || a.i - b.i)
+    .map((x) => x.p);
+}
+
+export interface TrekTarik {
+  sesi: string;
+  nama: string;
+  rid?: 'h' | 'l';
+}
+
+export const kunciTrek = (t: { sesi: string; nama: string }) => `${t.sesi}/${t.nama}`;
+
+/**
+ * Trek yang perlu ditarik dari SFU: audio semua peserta lain yang mic-nya menyala; video hanya untuk ubin di halaman
+ * aktif (lapis `l`, atau `h` bila disorot); layar selalu. `rid` hanya diminta bila trek itu terbit dengan rid tersebut
+ * (simulcast). `lepas` = kunci di `sudah` yang tidak direncanakan lagi.
+ */
+export function rencanaTarik(o: {
+  saya: string;
+  peserta: PesertaRapat[];
+  halaman: number;
+  sorot: string | null;
+  sudah: string[];
+}): { tarik: TrekTarik[]; lepas: string[] } {
+  const diHalaman = new Set(halamanVideo(urutanGrid(o.peserta, o.saya), o.halaman).isi.map((p) => p.id));
+  const tarik: TrekTarik[] = [];
+  for (const p of o.peserta) {
+    if (p.id === o.saya || p.status !== 'MASUK' || !p.sesi_sfu) continue;
+    for (const t of p.trek) {
+      const ingin =
+        t.jenis === 'audio' ? p.mic : t.jenis === 'layar' ? p.layar : p.kamera && (diHalaman.has(p.id) || p.id === o.sorot);
+      if (!ingin) continue;
+      const rid: 'h' | 'l' = t.jenis === 'video' && p.id !== o.sorot ? 'l' : 'h';
+      tarik.push({ sesi: p.sesi_sfu, nama: t.nama, ...(t.rid?.includes(rid) ? { rid } : {}) });
+    }
+  }
+  const rencana = new Set(tarik.map(kunciTrek));
+  return { tarik, lepas: o.sudah.filter((k) => !rencana.has(k)) };
+}
