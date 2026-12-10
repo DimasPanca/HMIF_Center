@@ -10,7 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Konteks } from '@/lib/auth/guard';
 import type { TxKlien } from '@/lib/db/with-audit-context';
 
-import { buatKursor, jedaCekMs, perkiraanPanggilan, statusKuota, uraiKursor } from './aturan';
+import { aksiHost, buatKursor, jedaCekMs, perkiraanPanggilan, statusKuota, uraiKursor } from './aturan';
 import {
   buatKodeRapat,
   KADALUARSA_PESERTA_DETIK,
@@ -21,8 +21,10 @@ import {
   type PeranRapat,
   type PesanRapat,
   type PesertaRapat,
+  SkemaAksi,
   SkemaBuatRapat,
   SkemaGabungTamu,
+  SkemaTranskrip,
   type StatusPeserta,
   type TrekPeserta,
   type VotingRapat,
@@ -353,4 +355,137 @@ export async function akhiriRapatBasi(tx: TxKlien): Promise<number> {
     )`;
   for (const r of rows) await akhiriRapat(tx, r.id);
   return rows.length;
+}
+
+const PESAN_CATAT = { true: 'Pencatatan notulensi dimulai.', false: 'Pencatatan notulensi dihentikan.' } as const;
+
+/**
+ * Satu aksi peserta/host. Mengembalikan keadaan terbaru (pemanggil tak perlu cek tambahan). Aksi host diperiksa di
+ * sini, bukan hanya disembunyikan di UI. Perubahan status memakai `WHERE status = …` supaya dua host yang menekan
+ * tombol bersamaan berakhir di satu status yang konsisten.
+ */
+export async function aksi(
+  tx: TxKlien,
+  pemanggil: Pemanggil,
+  kode: string,
+  input: unknown,
+  kursor: string | null = null,
+): Promise<HasilRapat<KeadaanRapat>> {
+  const d = SkemaAksi.safeParse(input);
+  if (!d.success) return gagalRapat('VALIDASI_GAGAL', 'Aksi tidak sah.');
+  const a = d.data;
+  const r = await rapatDariKode(tx, kode);
+  if (!r) return gagalRapat('TIDAK_DITEMUKAN', 'Rapat tidak ditemukan.');
+  if (r.status === 'SELESAI') return gagalRapat('SELESAI', 'Rapat telah berakhir.');
+  const saya = await pesertaPemanggil(tx, pemanggil, r.id);
+  if (!saya || (saya.status !== 'MASUK' && a.jenis !== 'keluar')) return gagalRapat('BELUM_MASUK', 'Anda belum masuk rapat ini.');
+  if (aksiHost(a.jenis) && saya.peran === 'PESERTA') return gagalRapat('DILARANG', 'Hanya host yang bisa melakukan ini.');
+  if ((a.jenis === 'cohost' || a.jenis === 'akhiri') && saya.peran !== 'HOST') {
+    return gagalRapat('DILARANG', 'Hanya host utama yang bisa melakukan ini.');
+  }
+
+  const rid = r.id;
+  let revisi = true;
+  switch (a.jenis) {
+    case 'chat':
+    case 'reaksi':
+      await tx.$executeRaw`INSERT INTO rapat_pesan (rapat_id, peserta_id, jenis, isi)
+        VALUES (${rid}::uuid, ${saya.id}::uuid, ${a.jenis === 'chat' ? 'CHAT' : 'REAKSI'}, ${a.jenis === 'chat' ? a.teks : a.emoji})`;
+      revisi = false;
+      break;
+    case 'tangan':
+      await tx.$executeRaw`UPDATE rapat_peserta SET tangan_pada = CASE WHEN ${a.naik} THEN coalesce(tangan_pada, clock_timestamp()) END
+        WHERE id = ${saya.id}::uuid`;
+      break;
+    case 'perangkat':
+      await tx.$executeRaw`UPDATE rapat_peserta SET mic = ${a.mic}, kamera = ${a.kamera}, layar = ${a.layar} WHERE id = ${saya.id}::uuid`;
+      break;
+    case 'trek':
+      await tx.$executeRaw`UPDATE rapat_peserta SET sesi_sfu = ${a.sesi_sfu}, trek = ${JSON.stringify(a.trek)}::jsonb
+        WHERE id = ${saya.id}::uuid`;
+      break;
+    case 'izinkan': {
+      const [t] = await tx.$queryRaw<{ status: StatusPeserta }[]>`
+        SELECT status FROM rapat_peserta WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid FOR UPDATE`;
+      if (!t) return gagalRapat('TIDAK_DITEMUKAN', 'Peserta tidak ditemukan.');
+      if (t.status === 'LOBI' && (await jumlahMasuk(tx, rid)) >= MAKS_PESERTA) {
+        return gagalRapat('PENUH', `Rapat sudah penuh (${MAKS_PESERTA} peserta).`);
+      }
+      await tx.$executeRaw`UPDATE rapat_peserta SET status = 'MASUK', masuk_pada = coalesce(masuk_pada, now()), terakhir_aktif = now()
+        WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid AND status = 'LOBI'`;
+      break;
+    }
+    case 'tolak':
+      await tx.$executeRaw`UPDATE rapat_peserta SET status = 'DITOLAK', keluar_pada = now()
+        WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid AND status = 'LOBI'`;
+      break;
+    case 'bisukan':
+      await tx.$executeRaw`UPDATE rapat_peserta SET mic = false, dibisukan_pada = now()
+        WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid AND status = 'MASUK'`;
+      break;
+    case 'keluarkan':
+      await tx.$executeRaw`UPDATE rapat_peserta SET status = 'DITOLAK', keluar_pada = now(), tangan_pada = NULL, layar = false
+        WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid AND peran <> 'HOST'`;
+      break;
+    case 'cohost':
+      await tx.$executeRaw`UPDATE rapat_peserta SET peran = ${a.nilai ? 'COHOST' : 'PESERTA'}
+        WHERE id = ${a.peserta_id}::uuid AND rapat_id = ${rid}::uuid AND peran <> 'HOST' AND user_id IS NOT NULL`;
+      break;
+    case 'voting_buat':
+      await tx.$executeRaw`INSERT INTO rapat_voting (rapat_id, pertanyaan, opsi)
+        VALUES (${rid}::uuid, ${a.pertanyaan}, ${JSON.stringify(a.opsi)}::jsonb)`;
+      break;
+    case 'voting_pilih': {
+      const [v] = await tx.$queryRaw<{ terbuka: boolean; n: number }[]>`
+        SELECT terbuka, jsonb_array_length(opsi) AS n FROM rapat_voting WHERE id = ${a.voting_id}::uuid AND rapat_id = ${rid}::uuid`;
+      if (!v) return gagalRapat('TIDAK_DITEMUKAN', 'Voting tidak ditemukan.');
+      if (!v.terbuka) return gagalRapat('DILARANG', 'Voting sudah ditutup.');
+      if (a.opsi >= v.n) return gagalRapat('VALIDASI_GAGAL', 'Pilihan tidak sah.');
+      await tx.$executeRaw`INSERT INTO rapat_suara (voting_id, peserta_id, opsi) VALUES (${a.voting_id}::uuid, ${saya.id}::uuid, ${a.opsi})
+        ON CONFLICT (voting_id, peserta_id) DO UPDATE SET opsi = EXCLUDED.opsi`;
+      break;
+    }
+    case 'voting_tutup':
+      await tx.$executeRaw`UPDATE rapat_voting SET terbuka = false WHERE id = ${a.voting_id}::uuid AND rapat_id = ${rid}::uuid`;
+      break;
+    case 'catat':
+      await tx.$executeRaw`UPDATE rapat SET catat = ${a.nyala}, pernah_catat = pernah_catat OR ${a.nyala} WHERE id = ${rid}::uuid`;
+      await tx.$executeRaw`INSERT INTO rapat_pesan (rapat_id, jenis, isi) VALUES (${rid}::uuid, 'SISTEM', ${PESAN_CATAT[`${a.nyala}`]})`;
+      break;
+    case 'catat_tak_didukung':
+      await tx.$executeRaw`UPDATE rapat_peserta SET catat_didukung = false WHERE id = ${saya.id}::uuid`;
+      break;
+    case 'keluar':
+      await tx.$executeRaw`UPDATE rapat_peserta SET status = 'KELUAR', keluar_pada = now(), tangan_pada = NULL, layar = false
+        WHERE id = ${saya.id}::uuid AND status IN ('MASUK', 'LOBI')`;
+      break;
+    case 'akhiri':
+      await akhiriRapat(tx, rid);
+      revisi = false;
+      break;
+  }
+  if (revisi) await naikkanRevisi(tx, rid);
+  return keadaan(tx, pemanggil, kode, kursor, false);
+}
+
+/** Simpan potongan transkrip pemanggil; diabaikan (0) bila pencatatan sedang mati. */
+export async function tambahTranskrip(
+  tx: TxKlien,
+  pemanggil: Pemanggil,
+  kode: string,
+  input: unknown,
+): Promise<HasilRapat<{ disimpan: number }>> {
+  const d = SkemaTranskrip.safeParse(input);
+  if (!d.success) return gagalRapat('VALIDASI_GAGAL', 'Potongan transkrip tidak sah.');
+  const r = await rapatDariKode(tx, kode);
+  if (!r) return gagalRapat('TIDAK_DITEMUKAN', 'Rapat tidak ditemukan.');
+  const saya = await pesertaPemanggil(tx, pemanggil, r.id);
+  if (!saya || saya.status !== 'MASUK') return gagalRapat('BELUM_MASUK', 'Anda belum masuk rapat ini.');
+  if (r.status !== 'AKTIF' || !r.catat) return { ok: true, nilai: { disimpan: 0 } };
+  const teks = d.data.potongan.map((x) => x.teks);
+  const waktu = d.data.potongan.map((x) => x.mulai_pada);
+  const n = await tx.$executeRaw`
+    INSERT INTO rapat_transkrip (rapat_id, peserta_id, teks, mulai_pada)
+    SELECT ${r.id}::uuid, ${saya.id}::uuid, t, w::timestamptz FROM unnest(${teks}::text[], ${waktu}::text[]) AS u(t, w)`;
+  return { ok: true, nilai: { disimpan: n } };
 }
