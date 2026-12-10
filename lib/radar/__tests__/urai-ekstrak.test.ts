@@ -45,6 +45,9 @@ describe('rapikanDraf (ADR-082)', () => {
       tautan: 'https://bit.ly/daftar',
       keterangan: 'Hadiah Rp10 juta',
       catatan: '',
+      // ADR-085: kolom detail kosong bila tidak tertulis; keyakinan bawaan 0.5.
+      buka_daftar: '', pelaksanaan: '', pelaksanaan_teks: '', biaya: '', hadiah: '', format: '', lokasi: '',
+      sasaran: '', tema: '', tautan_panduan: '', edisi: '', keyakinan: 0.5,
     });
   });
 

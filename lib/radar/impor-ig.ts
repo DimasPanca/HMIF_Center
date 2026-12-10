@@ -66,7 +66,7 @@ export interface DepsImporIg {
   rantai?: readonly Penyedia[];
 }
 
-const KATA_LOMBA =
+export const KATA_LOMBA =
   /lomba|kompetisi|competition|olimpiade|olympiad|hackathon|hackfest|contest|challenge|turnamen|tournament|championship|esai|essay|karya tulis|\bkti\b|business plan|case study|ideathon|datathon|cup\b|sayembara/i;
 
 export const permalinkIg = (kode: string) => `https://www.instagram.com/p/${kode}/`;

@@ -107,6 +107,11 @@ export const DRAF_LOMBA_PALSU = {
   tenggat_teks: '20 Januari 2027',
   tautan: 'https://lomba-uji.example/daftar',
   keterangan: 'Hadiah total Rp5 juta. Gratis biaya pendaftaran.',
+  // ADR-085: kolom detail + keyakinan.
+  hadiah: 'Total Rp5 juta',
+  sasaran: 'Mahasiswa aktif D3/S1',
+  keyakinan: 0.9,
+  mahasiswa: true,
 };
 
 /** Ringkasan rapat palsu (ADR-084) untuk e2e Rapat Daring. */

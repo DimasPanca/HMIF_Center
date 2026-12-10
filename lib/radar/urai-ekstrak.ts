@@ -68,6 +68,20 @@ export interface DrafLomba {
   tenggat_teks: string;
   tautan: string;
   catatan: string;
+  /** Kolom detail (ADR-085); '' = tidak tertulis. */
+  buka_daftar: string;
+  pelaksanaan: string;
+  pelaksanaan_teks: string;
+  biaya: string;
+  hadiah: string;
+  format: '' | 'ONLINE' | 'OFFLINE' | 'HIBRIDA';
+  lokasi: string;
+  sasaran: string;
+  tema: string;
+  tautan_panduan: string;
+  edisi: string;
+  /** Keyakinan AI 0–1 (0.5 bila tidak dinyatakan). */
+  keyakinan: number;
 }
 
 const KATEGORI = ['Internasional', 'Nasional', 'Regional', 'Lokal'];
@@ -81,13 +95,21 @@ export function instruksiEkstrak(hariIni: string, jenis: 'AKADEMIK' | 'NON_AKADE
     `Hari ini ${hariIni}. Daftar ini untuk lomba ${jenis === 'AKADEMIK' ? 'akademik' : 'non-akademik (olahraga, seni, e-sport, dsb.)'}.`,
     'Balas HANYA satu objek JSON tanpa teks lain, dengan kunci:',
     '{"nama": string, "penyelenggara": string, "bidang": string, "kategori": "Internasional"|"Nasional"|"Regional"|"Lokal",',
-    ' "tenggat": "YYYY-MM-DD" atau "", "tenggat_teks": string, "tautan": string, "keterangan": string, "mahasiswa": boolean}',
+    ' "tenggat": "YYYY-MM-DD" atau "", "tenggat_teks": string, "tautan": string, "keterangan": string, "mahasiswa": boolean,',
+    ' "buka_daftar": "YYYY-MM-DD" atau "", "pelaksanaan": "YYYY-MM-DD" atau "", "pelaksanaan_teks": string, "biaya": string,',
+    ' "hadiah": string, "format": "ONLINE"|"OFFLINE"|"HIBRIDA"|"", "lokasi": string, "sasaran": string, "tema": string,',
+    ' "tautan_panduan": string, "edisi": string, "keyakinan": angka 0-1}',
     '- nama: nama resmi lomba, tanpa emoji. Bila tidak terbaca, isi "".',
     '- tenggat: batas akhir PENDAFTARAN. Bila tahun tidak tertulis, pilih tahun terdekat setelah hari ini. Bila tidak ada, "".',
     '- tenggat_teks: tenggat seperti tertulis di poster (mis. "20 Desember 2026" atau "Gelombang 1: 5 Jan").',
     '- tautan: link pendaftaran/guidebook lengkap dengan https:// bila ada (bit.ly, linktr.ee, situs). Jangan mengarang.',
     '- keterangan: ringkas 1-4 kalimat: hadiah, biaya pendaftaran, sasaran peserta, tahapan penting.',
     '- mahasiswa: false HANYA bila jelas khusus siswa SD/SMP/SMA atau umum non-mahasiswa; selain itu true.',
+    '- buka_daftar/pelaksanaan: tanggal buka pendaftaran / pelaksanaan (final) bila tertulis jelas; pelaksanaan_teks seperti tertulis.',
+    '- biaya: biaya pendaftaran seperti tertulis ("Gratis", "Rp100.000/tim"). hadiah: ringkas (total hadiah, juara).',
+    '- format: ONLINE (daring), OFFLINE (luring), HIBRIDA; lokasi: kota/kampus bila luring.',
+    '- sasaran: siapa yang boleh ikut. tema: tema/subtema. tautan_panduan: link guidebook bila ada. edisi: tahun atau edisi ke-berapa.',
+    '- keyakinan: seberapa yakin data di atas benar dan lengkap menurut sumber (0 = menebak, 1 = semua tertulis jelas).',
     'Jangan menebak data yang tidak ada di poster/caption; kosongkan saja.',
   ].join('\n');
 }
@@ -105,6 +127,14 @@ function tautanSah(v: unknown): string {
   const t = v.trim();
   const cek = periksaUrl(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`);
   return 'url' in cek ? cek.url : '';
+}
+
+function formatSah(v: unknown): DrafLomba['format'] {
+  const t = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  if (/^(online|daring)$/.test(t)) return 'ONLINE';
+  if (/^(offline|luring)$/.test(t)) return 'OFFLINE';
+  if (/^(hibrida|hybrid|hibrid)$/.test(t)) return 'HIBRIDA';
+  return '';
 }
 
 /** `false` hanya bila AI tegas menyebut mahasiswa tidak boleh ikut (lomba khusus siswa sekolah). */
@@ -144,5 +174,17 @@ export function rapikanDraf(teksAi: string, { tautanAsal }: { tautanAsal: string
     tenggat_teks: potong(o.tenggat_teks, 200),
     tautan: tautanSah(o.tautan) || tautanAsal,
     catatan: '',
+    buka_daftar: tanggalSah(o.buka_daftar),
+    pelaksanaan: tanggalSah(o.pelaksanaan),
+    pelaksanaan_teks: potong(o.pelaksanaan_teks, 200),
+    biaya: potong(o.biaya, 200),
+    hadiah: potong(o.hadiah, 500),
+    format: formatSah(o.format),
+    lokasi: potong(o.lokasi, 200),
+    sasaran: potong(o.sasaran, 300),
+    tema: potong(o.tema, 300),
+    tautan_panduan: tautanSah(o.tautan_panduan),
+    edisi: potong(o.edisi, 50),
+    keyakinan: typeof o.keyakinan === 'number' && o.keyakinan >= 0 && o.keyakinan <= 1 ? o.keyakinan : 0.5,
   };
 }

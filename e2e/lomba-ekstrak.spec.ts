@@ -94,8 +94,9 @@ test('poster dibaca AI, form tambah lomba terisi, lalu disimpan', async ({ page 
   await expect(form.getByLabel('Nama kegiatan')).toHaveValue(NAMA_DRAF);
   await expect(form.getByLabel('Link pendaftaran')).toHaveValue('https://lomba-uji.example/daftar');
   await expect(form.getByLabel('Tanggal tenggat')).toHaveValue('2027-01-20');
-  // ADR-085: kolom detail di bagian berlipat.
-  await form.getByText('Detail lomba').click();
+  // ADR-085: kolom detail dari AI ikut terisi; bagian berlipat sudah terbuka karena ada isian.
+  await expect(form.getByLabel('Hadiah')).toHaveValue('Total Rp5 juta');
+  await expect(form.getByLabel('Sasaran peserta')).toHaveValue('Mahasiswa aktif D3/S1');
   await form.getByLabel('Biaya pendaftaran').fill('Gratis');
   await form.getByLabel('Format').selectOption('HIBRIDA');
   await form.getByRole('button', { name: 'Simpan' }).click();
