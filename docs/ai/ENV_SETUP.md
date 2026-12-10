@@ -79,6 +79,11 @@ Bucket tidak pernah dibuka publik langsung; rute aplikasi menolak key di luar pr
 | `CF_REALTIME_APP_ID` + `CF_REALTIME_APP_TOKEN` | dash.cloudflare.com → Realtime → SFU → *Create application* (App ID + App token) | **RAHASIA.** Media Rapat Daring (ADR-084), gratis 1.000 GB/bulan bersama TURN. Kosong = halaman Rapat menampilkan "belum disiapkan Admin". |
 | `CF_TURN_KEY_ID` + `CF_TURN_KEY_TOKEN` | dash.cloudflare.com → Realtime → TURN → *Create TURN key* | **RAHASIA.** Opsional, untuk jaringan ketat (kampus). Kosong = STUN saja. |
 | `RAPAT_SFU` | — | Hanya uji lokal/e2e: `palsu` = rapat tanpa media. Diabaikan di produksi; **jangan** diisi di Vercel. |
+| `INSTAGRAM_ACCESS_TOKEN` | developers.facebook.com → Graph API Explorer → aplikasi ScrapersPro API → token Page jangka panjang (lihat ADR-085) | **RAHASIA.** Impor lomba dari Instagram Graph API (ADR-085). Kosong = panel Sumber Instagram "belum disiapkan Admin". |
+| `INSTAGRAM_BUSINESS_ACCOUNT_ID` | ID akun Instagram Business penghubung (`17841413248416938`) | Wajib bersama token. |
+| `META_APP_ID` + `META_APP_SECRET` | App settings → Basic | **RAHASIA (secret).** Untuk `appsecret_proof` dan pemeriksaan masa berlaku token (`debug_token`). Kosong = impor tetap jalan, panel menandai token "tidak bisa diperiksa". |
+| `META_GRAPH_API_VERSION` | — | Opsional, bawaan `v27.0`. |
+| `IG_MAKS_AKUN`, `IG_POS_PERTAMA`, `IG_POS_BERKALA`, `IG_MAKS_AI_PER_JALAN`, `IG_MAKS_DETIK_CRON`, `IG_MAKS_DETIK_TOMBOL`, `IG_AMBANG_KEYAKINAN`, `IG_AMBANG_KUOTA_META`, `IG_JADWAL` | — | Opsional. Bawaan 10, 100, 25, 30, 150, 240, 0.7, 80, `0 1 * * *`. Nilai di luar batas aman kembali ke bawaan (`lib/ig/konfig.ts`). |
 
 ### 1.4 Extension database
 
