@@ -109,6 +109,9 @@ Kunci ada di tabel 1.3. Langkah pemilik di developers.facebook.com (aplikasi **S
 6. Bila skrip melaporkan token ditolak (`TOKEN` / 190) → pakai token User jangka panjang dari langkah 2 dan catat
    untuk diperbarui tiap ±55 hari (panel memperingatkan ≤ 14 hari sebelum habis).
 7. Setelah lulus: isi keempat kunci yang sama di Vercel (tandai **Sensitive**), lalu **Redeploy**.
+8. Token Page dari token User 60 hari tidak kedaluwarsa, tetapi Meta memutus **akses data** ±90 hari setelah izin
+   terakhir diberikan (`data_access_expires_at`). Panel memperingatkan ≤ 14 hari sebelumnya; perbarui dengan
+   mengulang langkah 1–3 lalu mengganti `INSTAGRAM_ACCESS_TOKEN` di `.env.local` dan Vercel.
 
 Jangan pernah menempel token di chat, berkas repo, atau tangkapan layar.
 

@@ -63,6 +63,11 @@ export async function statusPanel(env: Record<string, string | undefined> = proc
   const t = s.token;
   const status: StatusTokenPanel = !siap ? 'BELUM_ADA' : t.sah === null ? 'TIDAK_DIPERIKSA' : t.sah ? 'SAH' : 'RUSAK';
   const p = pakai[0];
+  // Token Page bisa abadi, tetapi Meta tetap memutus akses data pada `data_access_expires_at` (±90 hari):
+  // peringatan mengikuti batas yang paling dulu tiba.
+  const batasToken = [t.berlakuSampai, t.aksesDataSampai]
+    .filter((d): d is Date => d instanceof Date)
+    .sort((x, y) => x.getTime() - y.getTime())[0];
   return {
     siap,
     berjalanSejak: iso(s.berjalanSejak),
@@ -73,7 +78,7 @@ export async function statusPanel(env: Record<string, string | undefined> = proc
       status,
       berlakuSampai: iso(t.berlakuSampai),
       aksesDataSampai: iso(t.aksesDataSampai),
-      sisaHari: t.berlakuSampai ? Math.ceil((t.berlakuSampai.getTime() - sekarang.getTime()) / 86_400_000) : null,
+      sisaHari: batasToken ? Math.ceil((batasToken.getTime() - sekarang.getTime()) / 86_400_000) : null,
       galat: t.galat,
     },
     pakaiMeta: s.pakaiMeta?.persen ?? null,

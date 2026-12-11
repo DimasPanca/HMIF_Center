@@ -80,7 +80,9 @@ Ringkasan; tabel lengkap di spec §7.
   `npm run uji -- npx tsx scripts/cek-ig-graph.ts infolomba csrelatedcompetitions`. Hasil 2026-12-11: **LULUS**
   dengan token User baru (v27.0, database uji). Per akun: 2 halaman × 10 postingan, paging mundur benar, kuota Meta
   2%. Satu jalan penuh: 194 postingan masuk antrean, 16 diproses (8 lomba baru KANDIDAT_AI, 7 bukan lomba, 1 repost),
-  23 panggilan AI (7 visi), kuota Meta 6%, 103 detik. Pemeriksaan `debug_token` belum diuji (App ID/Secret belum diisi).
+  23 panggilan AI (7 visi), kuota Meta 6%, 103 detik. Uji ketiga dengan token Page hasil tukar
+  token User 60 hari: `debug_token` sah, tidak kedaluwarsa, akses data sampai 2027-03-11 — panel kini
+  memperingatkan batas akses data itu juga (token abadi tetap berhenti bila izin data habis).
 - Tinjauan seluruh branch (2026-12-10) menemukan 2 kritis, 6 penting, 6 minor; semuanya diperbaiki dengan tes yang
   gagal dulu (lihat commit "IG Graph: perbaikan tinjauan").
 

@@ -148,7 +148,9 @@ export function PanelSumberIg() {
           ) : null}
           {s.siap && t?.status === 'SAH' && t.sisaHari !== null && t.sisaHari <= 14 ? (
             <p role="alert" className="text-[13px] text-danger">
-              Token Instagram berakhir dalam {Math.max(t.sisaHari, 0)} hari ({waktu(t.berlakuSampai)}). Admin perlu memperbaruinya.
+              {t.berlakuSampai && (!t.aksesDataSampai || t.berlakuSampai <= t.aksesDataSampai)
+                ? `Token Instagram berakhir dalam ${Math.max(t.sisaHari, 0)} hari (${waktu(t.berlakuSampai)}). Admin perlu memperbaruinya.`
+                : `Izin akses data Instagram berakhir dalam ${Math.max(t.sisaHari, 0)} hari (${waktu(t.aksesDataSampai)}). Admin perlu login ulang di Graph API Explorer lalu membuat token baru.`}
             </p>
           ) : null}
           {s.siap && t?.status === 'TIDAK_DIPERIKSA' ? (
@@ -191,7 +193,10 @@ export function PanelSumberIg() {
                 <dt className="text-tertiary">Kuota Meta</dt>
                 <dd>{s.pakaiMeta === null ? '—' : `${s.pakaiMeta}% terpakai`}</dd>
                 <dt className="text-tertiary">Token</dt>
-                <dd>{t?.berlakuSampai ? `berlaku sampai ${waktu(t.berlakuSampai)}` : t?.status === 'SAH' ? 'tidak kedaluwarsa' : '—'}</dd>
+                <dd>
+                  {t?.berlakuSampai ? `berlaku sampai ${waktu(t.berlakuSampai)}` : t?.status === 'SAH' ? 'tidak kedaluwarsa' : '—'}
+                  {t?.aksesDataSampai ? ` · izin data sampai ${waktu(t.aksesDataSampai)}` : ''}
+                </dd>
               </dl>
 
               <div className="flex flex-col gap-1.5">

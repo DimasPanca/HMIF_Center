@@ -23,7 +23,7 @@ describe.skipIf(!adaDb)('panel Instagram', { timeout: 120_000 }, () => {
     const { db } = await import('@/lib/db/client');
     await db.$executeRaw`DELETE FROM ig_antrean WHERE kode LIKE 'UJIP\\_%'`;
     await db.$executeRaw`DELETE FROM ig_akun_sumber WHERE username = ${AKUN}`;
-    await db.$executeRaw`UPDATE ig_status SET token_sah = NULL, token_berlaku_sampai = NULL, token_diperiksa_pada = NULL, token_galat = NULL WHERE id = 1`;
+    await db.$executeRaw`UPDATE ig_status SET token_sah = NULL, token_berlaku_sampai = NULL, token_akses_data_sampai = NULL, token_diperiksa_pada = NULL, token_galat = NULL WHERE id = 1`;
   }, 60_000);
 
   it('menghitung antrean, daftar gagal, sisa hari token; tanpa token/secret di respons', async () => {
@@ -43,6 +43,15 @@ describe.skipIf(!adaDb)('panel Instagram', { timeout: 120_000 }, () => {
     const json = JSON.stringify(p);
     expect(json).not.toContain(TOKEN_PALSU);
     expect(json).not.toContain('rahasia-app-uji');
+  });
+
+  it('token Page abadi: sisa hari mengikuti batas akses data Meta', async () => {
+    const a = await import('../antrean');
+    const { statusPanel } = await import('../panel');
+    await a.simpanStatusToken({ sah: true, abadi: true, berlakuSampai: null, aksesDataSampai: new Date(Date.now() + 10 * 86_400_000), galat: null });
+    const p = await statusPanel(ENV);
+    expect(p.token).toMatchObject({ status: 'SAH', berlakuSampai: null, sisaHari: 10 });
+    expect(p.token.aksesDataSampai).not.toBeNull();
   });
 
   it('tanpa env token: belum siap, token BELUM_ADA', async () => {
