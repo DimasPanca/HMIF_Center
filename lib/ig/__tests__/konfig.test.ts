@@ -6,7 +6,7 @@ describe('konfigIg', () => {
   it('bawaan saat env kosong', () => {
     expect(konfigIg({})).toEqual({
       versi: 'v27.0', igId: null, token: null, appId: null, appSecret: null,
-      maksAkun: 10, posPertama: 100, posBerkala: 25, maksAi: 90, paralel: 3, detikCron: 150, detikTombol: 240,
+      maksAkun: 10, posPertama: 300, posBerkala: 25, maksAi: 90, paralel: 3, detikCron: 150, detikTombol: 240,
       ambangKeyakinan: 0.7, ambangKuota: 80, jadwal: '0 1 * * *',
     });
   });

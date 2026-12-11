@@ -58,6 +58,13 @@ skrip di laptop pengurus, yang rapuh dan bergantung pada satu komputer. Pemilik 
     diperiksa lewat Business Discovery. Daftar lomba bawaan "Mendatang" (semua yang masih buka) dengan cari, saring
     jenis (Esai, Karya tulis & paper, Business plan, Teknologi, Lainnya — `lib/departemen/kelompok-lomba.ts`), urutan,
     dan detail yang bisa dibuka; "Per bulan" tetap untuk ekspor Excel.
+11. **Cakupan topik (pemilik 2026-12-11): tidak hanya IT.** Esai, paper, BPC, lingkungan, pertanian, kesehatan, dll.
+    tetap masuk; yang tidak dimasukkan sama sekali hanya pidato/speech (termasuk storytelling, MC, news anchor),
+    hukum (moot court, peradilan semu), dan puisi/sastra lisan (`lombaDikecualikan`, dinilai dari nama, dan bidang
+    bila satu topik). Berlaku untuk Instagram dan radar infolomba.id/berita; radar menambah kategori Paper, Artikel,
+    Teknik, Challenge, Cerdas Cermat, Infografis, Poster. Pengambilan pertama per akun naik ke 300 postingan
+    (halaman 50) agar akun yang sangat aktif seperti @infolomba tercakup ±45 hari. Keputusan simpan paralel mengikuti
+    urutan klaim (giliran), sehingga hasilnya identik dengan pemrosesan satu per satu.
 
 ## Temuan dokumen Meta (diperiksa 2026-12-10)
 

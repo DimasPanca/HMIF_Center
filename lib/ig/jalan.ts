@@ -67,7 +67,7 @@ export interface RingkasJalan {
 }
 
 const UMUR_MAKS_MS = 45 * 86_400_000;
-const HALAMAN = 25;
+const HALAMAN = 50;
 /** Satu postingan bisa memakan beberapa panggilan AI + unduhan poster; jangan mulai bila sisa waktu kurang (review I-1). */
 const CADANGAN_WAKTU_MS = 60_000;
 const JEDA_BAWAAN_MENIT = 60;
@@ -247,12 +247,15 @@ export async function jalankanImporIg(
       let berhenti = false;
       // Caption yang sama (repost lintas akun) menunggu postingan kembarnya selesai, lalu menjadi REPOST tanpa AI.
       const sedangDibaca = new Map<string, Promise<void>>();
-      // Keputusan dedup + simpan dijalankan satu per satu: dua postingan lomba yang sama yang dibaca bersamaan
-      // harus melihat hasil satu sama lain (LOMBA_BARU lalu PERPANJANG/DIPERBARUI, bukan dua LOMBA_BARU).
-      let antrianKeputusan: Promise<unknown> = Promise.resolve();
-      const satuPerSatu = <T>(f: () => Promise<T>): Promise<T> => {
-        const h = antrianKeputusan.then(f);
-        antrianKeputusan = h.catch(() => undefined);
+      // Pembacaan AI berjalan bersamaan, tetapi keputusan dedup + simpan mengikuti urutan klaim (giliran): hasilnya
+      // sama dengan pemrosesan satu per satu (LOMBA_BARU lalu PERPANJANG/DIPERBARUI, bukan dua LOMBA_BARU, dan
+      // postingan lama tidak didahului postingan perpanjangannya). Klaim + giliran + antrean hash diambil berurutan
+      // sehingga setiap penantian hanya menunggu postingan yang diklaim lebih dulu (tanpa kebuntuan).
+      let ekorGiliran: Promise<void> = Promise.resolve();
+      let antrianKlaim: Promise<unknown> = Promise.resolve();
+      const berurut = <T>(f: () => Promise<T>): Promise<T> => {
+        const h = antrianKlaim.then(f);
+        antrianKlaim = h.catch(() => undefined);
         return h;
       };
       const pekerja = async (): Promise<void> => {
@@ -262,22 +265,33 @@ export async function jalankanImporIg(
           terpakai() < batasMs - CADANGAN_WAKTU_MS
         ) {
           dipesan++;
-          const p = await a.klaimBerikut(terbaruDulu, dicoba).catch((e: unknown) => {
+          const k = await berurut(async () => {
+            const p = await a.klaimBerikut(terbaruDulu, dicoba);
+            if (!p) return null;
+            dicoba.push(p.kode);
+            const giliranSebelum = ekorGiliran;
+            let lepasGiliran!: () => void;
+            ekorGiliran = new Promise<void>((r) => (lepasGiliran = r));
+            const hash = p.hashCaption;
+            const hashSebelum = hash ? sedangDibaca.get(hash) : undefined;
+            let lepasHash: (() => void) | null = null;
+            let janjiHash: Promise<void> | null = null;
+            if (hash) {
+              janjiHash = new Promise<void>((r) => (lepasHash = r));
+              sedangDibaca.set(hash, janjiHash);
+            }
+            return { p, giliranSebelum, lepasGiliran, hash, hashSebelum, lepasHash, janjiHash };
+          }).catch((e: unknown) => {
             dipesan--;
             throw e;
           });
-          if (!p) {
+          if (!k) {
             dipesan--;
             break;
           }
-          dicoba.push(p.kode);
-          const hash = p.hashCaption;
-          let lepasHash: (() => void) | null = null;
+          const { p, giliranSebelum, lepasGiliran, hash, hashSebelum, lepasHash, janjiHash } = k;
           try {
-            if (hash) {
-              while (sedangDibaca.has(hash)) await sedangDibaca.get(hash);
-              sedangDibaca.set(hash, new Promise<void>((r) => (lepasHash = r)));
-            }
+            if (hashSebelum) await hashSebelum;
             const kembar = await a.kembarHash(p.hashCaption, p.kode);
             if (kembar) {
               const hasil: HasilPos =
@@ -338,7 +352,8 @@ export async function jalankanImporIg(
             }
             const draf = e.draf;
             const jenis = e.jenis;
-            await satuPerSatu(async () => {
+            await giliranSebelum;
+            await (async () => {
               const calon = calonDari(draf);
               const kep = putuskan(calon, lomba.ada);
               const lombaId = await d.lomba.simpan(lomba.periodeId, kep, draf, jenis, {
@@ -365,15 +380,17 @@ export async function jalankanImporIg(
               }
               await a.selesaikan(p.kode, hasil, lombaId, e.pakaiVisi);
               hitung(hasil);
-            });
+            })();
           } catch (err) {
             await a.gagalkan(p.kode, err instanceof Error ? err.message : String(err));
             hitung('GAGAL');
           } finally {
             if (hash && lepasHash) {
-              sedangDibaca.delete(hash);
+              if (sedangDibaca.get(hash) === janjiHash) sedangDibaca.delete(hash);
               (lepasHash as () => void)();
             }
+            // Giliran dilepas setelah postingan sebelumnya selesai memutuskan, agar urutan tetap terjaga.
+            void giliranSebelum.then(lepasGiliran);
             dipesan--;
           }
         }

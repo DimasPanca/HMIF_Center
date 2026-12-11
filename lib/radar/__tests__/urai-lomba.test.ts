@@ -4,6 +4,7 @@ import {
   jenisLombaDari,
   judulPengumumanLomba,
   kategoriLombaDari,
+  lombaDikecualikan,
   rapikanJudulBerita,
   tanggalAkhirRentang,
   tautanAsliBing,
@@ -80,6 +81,34 @@ describe('judulPengumumanLomba', () => {
     ['Robotika UAD Raih Juara 1 di Ajang KSTI 2026', false],
     ['Harga cabai naik menjelang Natal', false],
   ])('%s → %s', (judul, harap) => expect(judulPengumumanLomba(judul)).toBe(harap));
+});
+
+describe('lombaDikecualikan (pidato, hukum, puisi tidak dimasukkan)', () => {
+  it.each([
+    'Lomba Baca Puisi Nasional',
+    'National English Speech Competition',
+    'Lomba Pidato Bahasa Indonesia',
+    'Online English Storytelling Competition',
+    'National Moot Court Competition',
+    'Lomba Debat Hukum Tata Negara',
+    'Lomba Cipta Cerpen',
+  ])('dikecualikan: %s', (nama) => expect(lombaDikecualikan(nama)).toBe(true));
+
+  it.each([
+    'Golden Quill National Essay Competition 2027',
+    'Smart Agriculture Innovation Challenge',
+    'Lomba Karya Tulis Ilmiah Lingkungan Hidup',
+    'Business Plan Competition Futura UNHAS',
+    'Olimpiade Kedokteran Nasional',
+    'Data Storytelling Competition',
+    'Call for Paper Energi Terbarukan',
+    'Kompetisi Nasional UNADIC SIX',
+  ])('tetap masuk: %s', (nama) => expect(lombaDikecualikan(nama)).toBe(false));
+
+  it('bidang satu topik ikut dinilai; bidang multi-cabang tidak', () => {
+    expect(lombaDikecualikan('Lomba Nasional Kampus X', 'Puisi')).toBe(true);
+    expect(lombaDikecualikan('Kompetisi Nasional UNADIC SIX', 'Menyanyi, Storytelling, Poster Digital')).toBe(false);
+  });
 });
 
 describe('klasifikasi', () => {

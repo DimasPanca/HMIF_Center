@@ -15,7 +15,14 @@ export interface KartuLomba {
   penyelenggara: string;
 }
 
-const ENTITAS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITAS: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
 
 export function bersihTeks(t: string): string {
   return t
@@ -61,10 +68,44 @@ export function uraiKartuInfolomba(html: string, asal = 'https://infolomba.id/')
 }
 
 const BULAN: Record<string, number> = {
-  jan: 1, januari: 1, feb: 2, februari: 2, mar: 3, maret: 3, apr: 4, april: 4, mei: 5, may: 5,
-  jun: 6, juni: 6, june: 6, jul: 7, juli: 7, july: 7, agu: 8, ags: 8, agt: 8, agustus: 8, aug: 8, august: 8,
-  sep: 9, sept: 9, september: 9, okt: 10, oktober: 10, oct: 10, october: 10, nov: 11, november: 11,
-  des: 12, desember: 12, dec: 12, december: 12, january: 1, february: 2, march: 3,
+  jan: 1,
+  januari: 1,
+  feb: 2,
+  februari: 2,
+  mar: 3,
+  maret: 3,
+  apr: 4,
+  april: 4,
+  mei: 5,
+  may: 5,
+  jun: 6,
+  juni: 6,
+  june: 6,
+  jul: 7,
+  juli: 7,
+  july: 7,
+  agu: 8,
+  ags: 8,
+  agt: 8,
+  agustus: 8,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  okt: 10,
+  oktober: 10,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  des: 12,
+  desember: 12,
+  dec: 12,
+  december: 12,
+  january: 1,
+  february: 2,
+  march: 3,
 };
 
 const iso = (y: number, m: number, d: number): string | null => {
@@ -78,7 +119,10 @@ const iso = (y: number, m: number, d: number): string | null => {
  * "10 Jul 2026 - 28 Jan 2027", atau tunggal "15 Nov 2026". `null` bila tidak terbaca.
  */
 export function tanggalAkhirRentang(teks: string): string | null {
-  const bagian = teks.split(/\s[-–]\s|–/).map((s) => s.trim()).filter(Boolean);
+  const bagian = teks
+    .split(/\s[-–]\s|–/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   const akhir = bagian[bagian.length - 1];
   if (!akhir) return null;
   const m = akhir.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})$/);
@@ -97,7 +141,9 @@ const POLA_TANGGAL =
  */
 export function tenggatDariTeks(teks: string, hariIni: string): string | null {
   const kandidat: string[] = [];
-  for (const kw of teks.matchAll(/pendaftaran|registrasi|deadline|batas akhir|batas waktu|ditutup|closing/gi)) {
+  for (const kw of teks.matchAll(
+    /pendaftaran|registrasi|deadline|batas akhir|batas waktu|ditutup|closing/gi,
+  )) {
     const jendela = teks.slice(kw.index!, kw.index! + 160);
     for (const m of jendela.matchAll(POLA_TANGGAL)) {
       const rentang = m[0].match(/^(\d{1,2})\s*[-–]\s*(\d{1,2})/);
@@ -113,9 +159,17 @@ export function tenggatDariTeks(teks: string, hariIni: string): string | null {
 /** Judul berita yang mengumumkan lomba yang masih bisa diikuti, bukan berita juara atau pelepasan. */
 export function judulPengumumanLomba(judul: string): boolean {
   const j = judul.toLowerCase();
-  if (!/lomba|kompetisi|competition|hackathon|olimpiade|olympiad|challenge|kontes|turnamen|sayembara/.test(j))
+  if (
+    !/lomba|kompetisi|competition|hackathon|olimpiade|olympiad|challenge|kontes|turnamen|sayembara/.test(
+      j,
+    )
+  )
     return false;
-  if (/juara|menang|raih|meraih|borong|sabet|pemenang|lepas|melepas|sukses|berhasil|torehkan|harumkan|gondol/.test(j))
+  if (
+    /juara|menang|raih|meraih|borong|sabet|pemenang|lepas|melepas|sukses|berhasil|torehkan|harumkan|gondol/.test(
+      j,
+    )
+  )
     return false;
   return /daftar|pendaftaran|dibuka|buka|registrasi|ikuti|digelar|gelar|siap|segera|ajak/.test(j);
 }
@@ -125,6 +179,23 @@ export const rapikanJudulBerita = (j: string) => j.replace(/\s+[-|–]\s+[^-|–
 
 const NON_AKADEMIK =
   /olahraga|futsal|sepak ?bola|basket|voli|badminton|bulu tangkis|e-?sport|mobile legends|valorant|pubg|free fire|\btari\b|dance|musik|music|\bband\b|vokal|vocal|menyanyi|nyanyi|singing|\bsong|fotografi|photograph|videografi|\bfilm|menggambar|drawing|ilustrasi|mewarnai|komik|stand ?up|fashion|make ?up|baris berbaris|catur|\bseni\b|\bart\b|pencak|karate|taekwondo|renang|\blari\b|marathon|\bsport/;
+
+/**
+ * Lomba yang tidak dimasukkan sama sekali (keputusan pemilik 2026-12-11): pidato/speech dan sejenisnya, hukum, puisi
+ * dan sastra lisan. Lomba lain (esai, paper, BPC, lingkungan, pertanian, kesehatan, …) tetap masuk walau bukan IT.
+ */
+const DIKECUALIKAN =
+  /pidato|speech|public speaking|(?<!data |digital )story ?telling|mendongeng|dongeng|news ?anchor|pembawa berita|\bmc\b|master of ceremon|protokol|voice ?over|deklamasi|puisi|poetry|\bpoem|sajak|syair|pantun|cerpen|\bhukum|\blaw\b|\blegal\b|moot court|peradilan semu|perundang/i;
+
+/**
+ * `true` bila lomba termasuk yang dikecualikan. Dinilai dari nama; bidang ikut dinilai hanya bila berisi satu topik
+ * (acara multi-cabang seperti "Menyanyi, Storytelling, Poster Digital" tetap masuk karena ada cabang lain).
+ */
+export function lombaDikecualikan(nama: string, bidang = ''): boolean {
+  if (DIKECUALIKAN.test(nama)) return true;
+  const satuTopik = bidang.trim() !== '' && !/[,/&;+]|\bdan\b|\band\b/i.test(bidang);
+  return satuTopik && DIKECUALIKAN.test(bidang);
+}
 
 /** NON_AKADEMIK (Minat dan Bakat) bila nama atau kategori berbau olahraga/seni/e-sport. */
 export function jenisLombaDari(...teks: string[]): 'AKADEMIK' | 'NON_AKADEMIK' {

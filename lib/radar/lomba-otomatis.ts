@@ -20,6 +20,7 @@ import { ambilSumber, htmlKeTeks, kunciDuplikat, periksaUrl } from './validator'
 import {
   jenisLombaDari,
   judulPengumumanLomba,
+  lombaDikecualikan,
   kategoriLombaDari,
   rapikanJudulBerita,
   tanggalAkhirRentang,
@@ -48,6 +49,13 @@ export const KATEGORI_INFOLOMBA: readonly [string, string, 'AKADEMIK' | 'NON_AKA
   ['6', 'Bisnis', 'AKADEMIK'],
   ['2', 'Desain', 'AKADEMIK'],
   ['23', 'Debat', 'AKADEMIK'],
+  ['41', 'Paper', 'AKADEMIK'],
+  ['31', 'Artikel', 'AKADEMIK'],
+  ['29', 'Teknik', 'AKADEMIK'],
+  ['21', 'Challenge', 'AKADEMIK'],
+  ['37', 'Cerdas Cermat', 'AKADEMIK'],
+  ['25', 'Infografis', 'AKADEMIK'],
+  ['30', 'Poster', 'AKADEMIK'],
   ['5', 'Olahraga', 'NON_AKADEMIK'],
   ['18', 'E-sport', 'NON_AKADEMIK'],
   ['12', 'Seni', 'NON_AKADEMIK'],
@@ -118,6 +126,7 @@ async function dariInfolomba(hariIni: string, gagal: string[]): Promise<Calon[]>
     for (const k of uraiKartuInfolomba(html)) {
       if (terlihat.has(k.tautan)) continue;
       terlihat.add(k.tautan);
+      if (lombaDikecualikan(k.nama)) continue;
       const tenggat = tanggalAkhirRentang(k.tanggalTeks);
       if (tenggat && tenggat < hariIni) continue;
       const jenis = kode ? jenisKat : jenisLombaDari(k.nama);
@@ -151,12 +160,16 @@ async function dariInfolomba(hariIni: string, gagal: string[]): Promise<Calon[]>
 
 async function dariBerita(hariIni: string, gagal: string[]): Promise<Calon[]> {
   const terlihat = new Set<string>();
-  const berita: { b: Awaited<ReturnType<typeof cariBeritaBing>>[number]; jenis: 'AKADEMIK' | 'NON_AKADEMIK' }[] = [];
+  const berita: {
+    b: Awaited<ReturnType<typeof cariBeritaBing>>[number];
+    jenis: 'AKADEMIK' | 'NON_AKADEMIK';
+  }[] = [];
   for (const [q, jenis] of KUERI_BERITA_LOMBA) {
     const h = await cariBeritaBing(q);
     if (h.length === 0) gagal.push(`Bing News "${q}"`);
     for (const b of h) {
-      if (!judulPengumumanLomba(b.judul) || terlihat.has(b.tautan)) continue;
+      if (!judulPengumumanLomba(b.judul) || lombaDikecualikan(b.judul) || terlihat.has(b.tautan))
+        continue;
       terlihat.add(b.tautan);
       berita.push({ b, jenis });
     }
@@ -187,7 +200,10 @@ async function dariBerita(hariIni: string, gagal: string[]): Promise<Calon[]> {
       kategori: jenis === 'NON_AKADEMIK' && wilayah !== 'Online' ? 'Regional' : 'Nasional',
       bidang: '',
       penyelenggara: '',
-      keterangan: [wilayah && wilayah !== 'Online' ? wilayah : '', b.cuplikan].filter(Boolean).join(' · ').slice(0, 3000),
+      keterangan: [wilayah && wilayah !== 'Online' ? wilayah : '', b.cuplikan]
+        .filter(Boolean)
+        .join(' · ')
+        .slice(0, 3000),
       tenggat,
       tenggat_teks: '',
       tautan: b.tautan,
@@ -200,7 +216,9 @@ async function dariBerita(hariIni: string, gagal: string[]): Promise<Calon[]> {
 
 /** Satu putaran radar lomba. `hariIni` = `YYYY-MM-DD` zona Jakarta. */
 export async function jalankanRadarLomba(hariIni: string): Promise<RingkasRadarLomba> {
-  const [periode] = await db.$queryRaw<{ id: string }[]>`SELECT id::text FROM periode WHERE status = 'AKTIF' LIMIT 1`;
+  const [periode] = await db.$queryRaw<
+    { id: string }[]
+  >`SELECT id::text FROM periode WHERE status = 'AKTIF' LIMIT 1`;
   if (!periode) return { baru: 0, ditemukan: 0, sumberGagal: ['Tidak ada periode aktif'] };
 
   const gagal: string[] = [];
@@ -226,24 +244,27 @@ export async function jalankanRadarLomba(hariIni: string): Promise<RingkasRadarL
   const diambil = new Date().toISOString();
   let baru = 0;
   if (masuk.length > 0) {
-    await withServiceContext(async (tx) => {
-      for (const c of masuk) {
-        const validasi = {
-          putusan: 'LULUS',
-          alasan: [{ kode: 'OTOMATIS', pesan: `Data otomatis dari ${c.asal}.` }],
-          url: c.tautan,
-          bukti: [],
-          asal: c.asal,
-          diambil,
-        };
-        const n = await tx.$executeRaw`
+    await withServiceContext(
+      async (tx) => {
+        for (const c of masuk) {
+          const validasi = {
+            putusan: 'LULUS',
+            alasan: [{ kode: 'OTOMATIS', pesan: `Data otomatis dari ${c.asal}.` }],
+            url: c.tautan,
+            bukti: [],
+            asal: c.asal,
+            diambil,
+          };
+          const n = await tx.$executeRaw`
           INSERT INTO lomba (periode_id, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, status, validasi)
           VALUES (${periode.id}::uuid, ${c.jenis}, ${c.nama}, ${c.kategori}, ${c.bidang}, ${c.penyelenggara}, ${c.keterangan},
                   ${c.tenggat}::date, ${c.tenggat_teks}, ${c.tautan}, 'KANDIDAT_AI', ${JSON.stringify(validasi)}::jsonb)
           ON CONFLICT DO NOTHING`;
-        baru += n;
-      }
-    }, { timeout: 60_000 });
+          baru += n;
+        }
+      },
+      { timeout: 60_000 },
+    );
   }
   return { baru, ditemukan: calon.length, sumberGagal: gagal };
 }

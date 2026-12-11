@@ -290,6 +290,20 @@ describe('jalankanImporIg', () => {
       expect([...t.baris.values()].every((b) => b.status === 'SELESAI')).toBe(true);
     });
 
+    it('keputusan simpan mengikuti urutan klaim walau AI postingan pertama paling lambat', async () => {
+      const t = tiruan();
+      await t.antrean.sisipkanPos('x', ['U1', 'U2', 'U3'].map((k, i) => pg(k, i + 1)));
+      const ekstrak = vi.fn(async (p: { permalink: string }): Promise<HasilEkstrakPos> => {
+        const pertama = (await t.antrean.klaimBerikut.mock.results[0]!.value) as { permalink: string };
+        await new Promise((r) => setTimeout(r, p.permalink === pertama.permalink ? 40 : 1));
+        return { hasil: 'LOMBA', draf: { ...DRAF, nama: `Lomba ${p.permalink}` }, jenis: 'AKADEMIK', panggilanAi: 1, pakaiVisi: false };
+      });
+      await jalankanImporIg({ pemicu: 'cron' }, deps(t, { konfig: KP, ekstrakPos: ekstrak }));
+      const diklaim = (await Promise.all(t.antrean.klaimBerikut.mock.results.map((x) => x.value))).filter(Boolean).map((x) => x.kode);
+      const diputuskan = t.antrean.selesaikan.mock.calls.map((c) => c[0]);
+      expect(diputuskan).toEqual(diklaim);
+    });
+
     it('anggaran AI tetap dipatuhi walau paralel', async () => {
       const t = tiruan();
       await t.antrean.sisipkanPos('x', Array.from({ length: 10 }, (_, i) => pg(`Q${i}`, i + 1)));

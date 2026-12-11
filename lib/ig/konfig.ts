@@ -44,7 +44,7 @@ export function konfigIg(env: Env = process.env): KonfigIg {
     appId: rahasia(env, 'META_APP_ID'),
     appSecret: rahasia(env, 'META_APP_SECRET'),
     maksAkun: bulat(10, 1, 30).parse(ambil(env, 'IG_MAKS_AKUN')),
-    posPertama: bulat(100, 10, 200).parse(ambil(env, 'IG_POS_PERTAMA')),
+    posPertama: bulat(300, 10, 500).parse(ambil(env, 'IG_POS_PERTAMA')),
     posBerkala: bulat(25, 5, 100).parse(ambil(env, 'IG_POS_BERKALA')),
     maksAi: bulat(90, 1, 300).parse(ambil(env, 'IG_MAKS_AI_PER_JALAN')),
     paralel: bulat(3, 1, 6).parse(ambil(env, 'IG_PARALEL')),
