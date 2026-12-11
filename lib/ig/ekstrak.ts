@@ -17,7 +17,7 @@ import {
   untukMahasiswa,
   type DrafLomba,
 } from '@/lib/radar/urai-ekstrak';
-import { jenisLombaDari, lombaDikecualikan } from '@/lib/radar/urai-lomba';
+import { captionDikecualikan, jenisLombaDari, lombaDikecualikan } from '@/lib/radar/urai-lomba';
 
 if (typeof window !== 'undefined') throw new Error('lib/ig/ekstrak.ts adalah modul server-only.');
 
@@ -96,6 +96,8 @@ export async function ekstrakPos(
   // Huruf gaya Unicode (𝗟𝗢𝗠𝗕𝗔) dinormalkan dulu (review I-3).
   if (!KATA_LOMBA.test(teksPolos(p.caption)))
     return { hasil: 'BUKAN_LOMBA', panggilanAi: 0, pakaiVisi: false };
+  // Lomba puisi/pidato/hukum yang jelas dari judul caption: dibuang tanpa AI.
+  if (captionDikecualikan(teksPolos(p.caption))) return { hasil: 'BUKAN_LOMBA', panggilanAi: 0, pakaiVisi: false };
   if (o.sisaAi < 1) return { hasil: 'GAGAL_AI', panggilanAi: 0, pakaiVisi: false };
   const sistem = instruksiEkstrak(hariIni, jenisLombaDari(p.caption));
   const opsiRantai = o.rantai ? { rantai: o.rantai } : {};

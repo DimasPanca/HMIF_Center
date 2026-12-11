@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   jenisLombaDari,
   judulPengumumanLomba,
+  captionDikecualikan,
   kategoriLombaDari,
   lombaDikecualikan,
   rapikanJudulBerita,
@@ -109,6 +110,14 @@ describe('lombaDikecualikan (pidato, hukum, puisi tidak dimasukkan)', () => {
     expect(lombaDikecualikan('Lomba Nasional Kampus X', 'Puisi')).toBe(true);
     expect(lombaDikecualikan('Kompetisi Nasional UNADIC SIX', 'Menyanyi, Storytelling, Poster Digital')).toBe(false);
   });
+});
+
+describe('captionDikecualikan (sebelum AI)', () => {
+  it('judul lomba puisi tanpa cabang lain: dibuang', () =>
+    expect(captionDikecualikan('LOMBA CIPTA PUISI NASIONAL BINTANG NASIONAL\n100 karya terbaik diterbitkan')).toBe(true));
+  it('acara multi-cabang yang juga punya esai: tetap dibaca', () =>
+    expect(captionDikecualikan('Festival Bahasa: lomba baca puisi, esai, dan poster digital')).toBe(false));
+  it('lomba lain: tetap dibaca', () => expect(captionDikecualikan('National Essay Competition 2027')).toBe(false));
 });
 
 describe('klasifikasi', () => {

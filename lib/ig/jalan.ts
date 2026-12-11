@@ -68,6 +68,7 @@ export interface RingkasJalan {
 
 const UMUR_MAKS_MS = 45 * 86_400_000;
 const HALAMAN = 50;
+const GAGAL_AI_BERUNTUN = 3;
 /** Satu postingan bisa memakan beberapa panggilan AI + unduhan poster; jangan mulai bila sisa waktu kurang (review I-1). */
 const CADANGAN_WAKTU_MS = 60_000;
 const JEDA_BAWAAN_MENIT = 60;
@@ -245,6 +246,8 @@ export async function jalankanImporIg(
       // dibaca memesan 1 panggilan AI agar anggaran per jalan tidak terlampaui; `berhenti` dipasang bila AI mati.
       let dipesan = 0;
       let berhenti = false;
+      // Satu kegagalan AI bisa sementara (batas per menit); berhenti setelah beberapa gagal berturut-turut.
+      let gagalBeruntun = 0;
       // Caption yang sama (repost lintas akun) menunggu postingan kembarnya selesai, lalu menjadi REPOST tanpa AI.
       const sedangDibaca = new Map<string, Promise<void>>();
       // Pembacaan AI berjalan bersamaan, tetapi keputusan dedup + simpan mengikuti urutan klaim (giliran): hasilnya
@@ -323,9 +326,14 @@ export async function jalankanImporIg(
               pakai.gagalAi++;
               await a.gagalkan(p.kode, 'AI tidak tersedia.');
               hitung('GAGAL');
-              berhenti = true; // semua penyedia AI gagal: jangan menghabiskan percobaan postingan lain
-              break;
+              // Anggaran habis (tanpa panggilan) atau AI mati beruntun: jangan menghabiskan percobaan postingan lain.
+              if (e.panggilanAi === 0 || ++gagalBeruntun >= GAGAL_AI_BERUNTUN) {
+                berhenti = true;
+                break;
+              }
+              continue;
             }
+            gagalBeruntun = 0;
             if (e.hasil === 'TUNDA') {
               await a.gagalkan(p.kode, 'Menunggu anggaran AI untuk membaca poster.');
               berhenti = true; // anggaran AI jalan ini habis

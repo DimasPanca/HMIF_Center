@@ -243,13 +243,13 @@ describe('jalankanImporIg', () => {
     expect(t.lomba.simpan).not.toHaveBeenCalled();
   });
 
-  it('AI tidak tersedia: postingan dikembalikan, proses berhenti', async () => {
+  it('AI tidak tersedia 3× beruntun: postingan dikembalikan, proses berhenti', async () => {
     const t = tiruan();
-    await t.antrean.sisipkanPos('x', [pg('F1'), pg('F2', 2)]);
+    await t.antrean.sisipkanPos('x', [pg('F1'), pg('F2', 2), pg('F3', 3), pg('F4', 4)]);
     const ekstrak = vi.fn(async (): Promise<HasilEkstrakPos> => ({ hasil: 'GAGAL_AI', panggilanAi: 1, pakaiVisi: false }));
     const r = await jalankanImporIg({ pemicu: 'cron' }, deps(t, { ekstrakPos: ekstrak }));
-    expect(ekstrak).toHaveBeenCalledTimes(1);
-    expect(r.diproses.GAGAL).toBe(1);
+    expect(ekstrak).toHaveBeenCalledTimes(3);
+    expect(r.diproses.GAGAL).toBe(3);
     expect([...t.baris.values()].every((b) => b.status === 'ANTRE')).toBe(true);
   });
 
@@ -304,6 +304,20 @@ describe('jalankanImporIg', () => {
       expect(diputuskan).toEqual(diklaim);
     });
 
+    it('satu kegagalan AI sementara tidak menghentikan jalan', async () => {
+      const t = tiruan();
+      await t.antrean.sisipkanPos('x', Array.from({ length: 6 }, (_, i) => pg(`S${i}`, i + 1)));
+      let n = 0;
+      const ekstrak = vi.fn(async (): Promise<HasilEkstrakPos> =>
+        ++n === 2
+          ? { hasil: 'GAGAL_AI', panggilanAi: 1, pakaiVisi: false }
+          : { hasil: 'LOMBA', draf: { ...DRAF, nama: `Lomba ${n}` }, jenis: 'AKADEMIK', panggilanAi: 1, pakaiVisi: false },
+      );
+      const r = await jalankanImporIg({ pemicu: 'cron' }, deps(t, { konfig: KP, ekstrakPos: ekstrak }));
+      expect(r.diproses.GAGAL).toBe(1);
+      expect([...t.baris.values()].filter((b) => b.status === 'SELESAI')).toHaveLength(5);
+    });
+
     it('anggaran AI tetap dipatuhi walau paralel', async () => {
       const t = tiruan();
       await t.antrean.sisipkanPos('x', Array.from({ length: 10 }, (_, i) => pg(`Q${i}`, i + 1)));
@@ -320,7 +334,7 @@ describe('jalankanImporIg', () => {
         return { hasil: 'GAGAL_AI', panggilanAi: 1, pakaiVisi: false };
       });
       await jalankanImporIg({ pemicu: 'cron' }, deps(t, { konfig: KP, ekstrakPos: ekstrak }));
-      expect(ekstrak.mock.calls.length).toBeLessThanOrEqual(3);
+      expect(ekstrak.mock.calls.length).toBeLessThanOrEqual(5); // 3 gagal beruntun + 2 yang sedang dibaca
       expect([...t.baris.values()].every((b) => b.status === 'ANTRE')).toBe(true);
     });
   });

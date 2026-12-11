@@ -97,8 +97,15 @@ describe('ekstrakPos', () => {
 
   it('lomba puisi/pidato/hukum: BUKAN_LOMBA tanpa membaca poster', async () => {
     const t = tiruan(() => ({ ...LENGKAP, nama: 'Kompetisi Baca Puisi Nasional', tenggat: '' }));
-    const r = await ekstrakPos(pos('Kompetisi Baca Puisi Nasional, hadiah jutaan', ['https://cdn.example/a.jpg']), HARI_INI, { sisaAi: 5, ambang: 0.7, rantai: [t.p], ambil: gambarOk });
+    const r = await ekstrakPos(pos('Kompetisi nasional, hadiah jutaan! Info di poster', ['https://cdn.example/a.jpg']), HARI_INI, { sisaAi: 5, ambang: 0.7, rantai: [t.p], ambil: gambarOk });
     expect(r).toEqual({ hasil: 'BUKAN_LOMBA', panggilanAi: 1, pakaiVisi: false });
+  });
+
+  it('caption jelas lomba puisi: BUKAN_LOMBA tanpa AI', async () => {
+    const t = tiruan(() => LENGKAP);
+    const r = await ekstrakPos(pos('Sayembara Cipta Puisi Nasional, gratis'), HARI_INI, { sisaAi: 5, ambang: 0.7, rantai: [t.p] });
+    expect(r).toEqual({ hasil: 'BUKAN_LOMBA', panggilanAi: 0, pakaiVisi: false });
+    expect(t.panggilan).toHaveLength(0);
   });
 
   it('lomba non-IT (lingkungan) tetap masuk', async () => {

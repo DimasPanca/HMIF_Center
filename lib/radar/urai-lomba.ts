@@ -197,6 +197,18 @@ export function lombaDikecualikan(nama: string, bidang = ''): boolean {
   return satuTopik && DIKECUALIKAN.test(bidang);
 }
 
+/** Kata yang menandakan masih ada cabang lomba lain yang relevan di caption yang sama. */
+const CABANG_LAIN =
+  /esai|essay|paper|karya tulis|\bl?kti\b|bisnis|business|\bbpc\b|hackathon|olimpiade|olympiad|poster|infografis|desain|design|video|teknologi|technology|\bdata\b|inovasi|innovation|sains|science|debat|debate|cerdas cermat|lingkungan|ui\/?ux|coding|programming|robot/i;
+
+/**
+ * Penyaring murah sebelum AI: judul caption (300 karakter pertama) jelas lomba yang dikecualikan dan caption tidak
+ * menyebut cabang lain yang relevan → tidak perlu dibaca AI.
+ */
+export function captionDikecualikan(caption: string): boolean {
+  return DIKECUALIKAN.test(caption.slice(0, 300)) && !CABANG_LAIN.test(caption);
+}
+
 /** NON_AKADEMIK (Minat dan Bakat) bila nama atau kategori berbau olahraga/seni/e-sport. */
 export function jenisLombaDari(...teks: string[]): 'AKADEMIK' | 'NON_AKADEMIK' {
   return NON_AKADEMIK.test(teks.join(' ').toLowerCase()) ? 'NON_AKADEMIK' : 'AKADEMIK';

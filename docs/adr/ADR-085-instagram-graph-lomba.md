@@ -65,6 +65,10 @@ skrip di laptop pengurus, yang rapuh dan bergantung pada satu komputer. Pemilik 
     Teknik, Challenge, Cerdas Cermat, Infografis, Poster. Pengambilan pertama per akun naik ke 300 postingan
     (halaman 50) agar akun yang sangat aktif seperti @infolomba tercakup ±45 hari. Keputusan simpan paralel mengikuti
     urutan klaim (giliran), sehingga hasilnya identik dengan pemrosesan satu per satu.
+    Caption yang judulnya jelas lomba puisi/pidato/hukum tanpa cabang lain dibuang sebelum AI
+    (`captionDikecualikan`). Satu kegagalan AI tidak lagi menghentikan jalan; berhenti setelah 3 gagal beruntun.
+    Uji nyata 2026-12-11: @lombaonline dan @lombaterbaru ternyata hampir seluruhnya lomba puisi (0 dari 114 lolos),
+    sehingga dinonaktifkan.
 
 ## Temuan dokumen Meta (diperiksa 2026-12-10)
 
