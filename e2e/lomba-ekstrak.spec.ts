@@ -109,6 +109,7 @@ test('poster dibaca AI, form tambah lomba terisi, lalu disimpan', async ({ page 
 
   await page.goto('/ruang/internal?tab=lomba&bulan=2027-01');
   await expect(page.getByText(NAMA_DRAF)).toBeVisible();
-  const detail = page.getByTestId('lomba-detail').filter({ hasText: 'Gratis' });
+  // Baris milik tes ini saja: DB uji bisa berisi kandidat lain (mis. hasil uji Instagram nyata) yang juga "Gratis".
+  const detail = page.getByRole('row').filter({ hasText: NAMA_DRAF }).getByTestId('lomba-detail');
   await expect(detail).toContainText('Hibrida');
 });

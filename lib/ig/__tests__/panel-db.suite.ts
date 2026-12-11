@@ -54,6 +54,24 @@ describe.skipIf(!adaDb)('panel Instagram', { timeout: 120_000 }, () => {
     expect(p.token.aksesDataSampai).not.toBeNull();
   });
 
+  it('daftar lomba bulanan ikut memuat lomba tanpa tenggat (kandidat Instagram); ekspor tidak', async () => {
+    const { db } = await import('@/lib/db/client');
+    const { daftarLomba } = await import('@/lib/departemen/lomba');
+    const [p] = await db.$queryRaw<{ id: string }[]>`SELECT id::text FROM periode WHERE status = 'AKTIF' LIMIT 1`;
+    const nama = `Lomba Uji Tanpa Tenggat ${Date.now()}`;
+    await db.$executeRaw`
+      INSERT INTO lomba (periode_id, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, status, validasi)
+      VALUES (${p!.id}::uuid, 'AKADEMIK', ${nama}, 'Nasional', '', 'Univ Uji', '', NULL, '', 'https://www.instagram.com/p/UJIP_TT/', '', 'KANDIDAT_AI', '{}'::jsonb)`;
+    try {
+      const tampil = await daftarLomba(p!.id, 'AKADEMIK', '2099-01', { tanpaTenggat: true });
+      expect(tampil.find((l) => l.nama === nama)).toMatchObject({ tenggat: null, status: 'KANDIDAT_AI' });
+      const ekspor = await daftarLomba(p!.id, 'AKADEMIK', '2099-01');
+      expect(ekspor.find((l) => l.nama === nama)).toBeUndefined();
+    } finally {
+      await db.$executeRaw`DELETE FROM lomba WHERE nama = ${nama}`;
+    }
+  });
+
   it('tanpa env token: belum siap, token BELUM_ADA', async () => {
     const { statusPanel } = await import('../panel');
     const p = await statusPanel({});

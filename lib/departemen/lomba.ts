@@ -117,12 +117,17 @@ export interface Lomba {
   edisi: string | null;
 }
 
-/** `bulan` = `YYYY-MM`: lomba yang tenggatnya jatuh di bulan itu (atau tanpa tenggat bila `null`). */
+/**
+ * `bulan` = `YYYY-MM`: lomba yang tenggatnya jatuh di bulan itu (semua bila `null`). `tanpaTenggat`: ikut
+ * memuat lomba yang belum punya tenggat (banyak kandidat Instagram) di urutan akhir — untuk tampilan, bukan ekspor.
+ */
 export async function daftarLomba(
   periodeId: string,
   jenis: JenisLomba,
   bulan: string | null,
+  o: { tanpaTenggat?: boolean } = {},
 ): Promise<Lomba[]> {
+  const tanpa = Boolean(o.tanpaTenggat);
   const saring = bulan && /^\d{4}-\d{2}$/.test(bulan) ? bulan : null;
   const baris = await db.$queryRaw<
     (Omit<Lomba, 'tenggat' | 'buka_daftar' | 'pelaksanaan'> & { tenggat: Date | null; buka_daftar: Date | null; pelaksanaan: Date | null })[]
@@ -131,7 +136,7 @@ export async function daftarLomba(
       buka_daftar, pelaksanaan, pelaksanaan_teks, biaya, hadiah, format, lokasi, sasaran, tema, tautan_panduan, edisi
     FROM lomba
     WHERE periode_id = ${periodeId}::uuid AND jenis = ${jenis} AND status <> 'DITOLAK'
-      AND (${saring}::text IS NULL OR to_char(tenggat, 'YYYY-MM') = ${saring}::text)
+      AND (${saring}::text IS NULL OR to_char(tenggat, 'YYYY-MM') = ${saring}::text OR (${tanpa} AND tenggat IS NULL))
     ORDER BY tenggat NULLS LAST, nama
     LIMIT 1000`;
   const tgl = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);

@@ -74,7 +74,7 @@ export default async function RuangMinatBakat({ searchParams }: PageProps) {
     tab === 'lomba' ? (
       <PanelLomba
         jenis="NON_AKADEMIK"
-        data={await daftarLomba(konteks.periodeId, 'NON_AKADEMIK', bulan)}
+        data={await daftarLomba(konteks.periodeId, 'NON_AKADEMIK', bulan, { tanpaTenggat: true })}
         bulan={bulan}
         hariIni={hariIni}
         bolehTulis={bolehTulisLomba(subjek, 'NON_AKADEMIK')}

@@ -24,6 +24,12 @@ import { bacaBerkasEnv, targetProduksi } from './jaga-produksi';
 const BERKAS = path.join(process.cwd(), '.env.test');
 const WAJIB = ['DATABASE_URL', 'DIRECT_URL', 'STORAGE_BUCKET_PRIVATE', 'STORAGE_BUCKET_PUBLIC'];
 const BUCKET_PRODUKSI = ['hmif-private', 'hmif-public'];
+/**
+ * Kredensial Meta di `.env.local` adalah milik produksi; dev server uji tidak boleh memakainya (memanggil Meta
+ * sungguhan dan mengubah hasil e2e). Diisi string kosong — Next.js tidak menimpa variabel yang sudah ada.
+ * `scripts/cek-ig-graph.ts` tetap menyalinnya sendiri dari `.env.local` untuk uji nyata.
+ */
+const KUNCI_PRODUKSI_SAJA = ['INSTAGRAM_ACCESS_TOKEN', 'META_APP_SECRET'];
 
 function gagal(pesan: string): never {
   process.stderr.write(`\n  npm run uji: ${pesan}\n\n`);
@@ -49,6 +55,11 @@ process.stdout.write(`\n  [uji] memakai .env.test (database ${u.pathname.slice(1
 const hasil = spawnSync(perintah.join(' '), {
   shell: true,
   stdio: 'inherit',
-  env: { ...process.env, ...env, HMIF_ENV: 'uji' },
+  env: {
+    ...process.env,
+    ...Object.fromEntries(KUNCI_PRODUKSI_SAJA.map((k) => [k, ''])),
+    ...env,
+    HMIF_ENV: 'uji',
+  },
 });
 process.exit(hasil.status ?? 1);

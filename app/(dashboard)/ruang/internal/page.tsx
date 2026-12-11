@@ -109,7 +109,7 @@ export default async function RuangInternal({ searchParams }: PageProps) {
     ]);
     isi = <PanelEvaluasi data={data ?? []} departemen={departemen} bolehTulis={anggota} />;
   } else if (tab === 'lomba') {
-    const data = await daftarLomba(konteks.periodeId, 'AKADEMIK', bulan);
+    const data = await daftarLomba(konteks.periodeId, 'AKADEMIK', bulan, { tanpaTenggat: true });
     isi = (
       <PanelLomba
         jenis="AKADEMIK"

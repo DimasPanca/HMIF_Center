@@ -28,7 +28,8 @@ const LABEL_HASIL: Record<string, string> = {
   GAGAL: 'gagal',
 };
 
-const waktu = (iso: string | null) => (iso ? `${formatTanggalWaktu(iso)} WIB` : '—');
+// formatTanggalWaktu sudah memuat zona waktu ("… 08.00 WIB").
+const waktu = (iso: string | null) => (iso ? formatTanggalWaktu(iso) : '—');
 
 function ringkasHasil(h: Partial<Record<string, number>>): string {
   const bagian = Object.entries(h)
@@ -154,7 +155,7 @@ export function PanelSumberIg() {
             </p>
           ) : null}
           {s.siap && t?.status === 'TIDAK_DIPERIKSA' ? (
-            <p className="text-[12px] text-tertiary">Masa berlaku token belum diperiksa (butuh App ID dan App Secret di server).</p>
+            <p className="text-[12px] text-tertiary">Masa berlaku token belum diperiksa. Pemeriksaan berjalan saat pengambilan berikutnya (butuh App ID dan App Secret di server).</p>
           ) : null}
           {s.jedaSampai ? (
             <p className="text-[13px] text-secondary">Pengambilan ditahan sampai {waktu(s.jedaSampai)} karena batas pemakaian Meta.</p>
