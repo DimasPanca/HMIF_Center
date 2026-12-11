@@ -68,13 +68,19 @@ export default async function RuangMinatBakat({ searchParams }: PageProps) {
 
   const tab = (TAB.find((t) => t.kunci === q.tab) ?? TAB[0]!).kunci;
   const hariIni = tanggalHariIniJakarta();
-  const bulan = /^\d{4}-\d{2}$/.test(q.bulan ?? '') ? q.bulan! : hariIni.slice(0, 7);
+  // Tanpa ?bulan= → tampilan "Mendatang" (semua lomba yang masih buka).
+  const bulan = /^\d{4}-\d{2}$/.test(q.bulan ?? '') ? q.bulan! : null;
 
   const isi =
     tab === 'lomba' ? (
       <PanelLomba
         jenis="NON_AKADEMIK"
-        data={await daftarLomba(konteks.periodeId, 'NON_AKADEMIK', bulan, { tanpaTenggat: true })}
+        data={await daftarLomba(
+          konteks.periodeId,
+          'NON_AKADEMIK',
+          bulan,
+          bulan ? { tanpaTenggat: true } : { mendatang: hariIni },
+        )}
         bulan={bulan}
         hariIni={hariIni}
         bolehTulis={bolehTulisLomba(subjek, 'NON_AKADEMIK')}

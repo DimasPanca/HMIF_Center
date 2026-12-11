@@ -115,32 +115,48 @@ export interface Lomba {
   tema: string | null;
   tautan_panduan: string | null;
   edisi: string | null;
+  /** Waktu baris dibuat (ISO), untuk urutan "baru ditambahkan". */
+  dibuat_pada: string;
 }
 
 /**
  * `bulan` = `YYYY-MM`: lomba yang tenggatnya jatuh di bulan itu (semua bila `null`). `tanpaTenggat`: ikut
  * memuat lomba yang belum punya tenggat (banyak kandidat Instagram) di urutan akhir — untuk tampilan, bukan ekspor.
+ * `mendatang` = `YYYY-MM-DD`: semua lomba bertenggat mulai tanggal itu atau tanpa tenggat (tampilan bawaan).
  */
 export async function daftarLomba(
   periodeId: string,
   jenis: JenisLomba,
   bulan: string | null,
-  o: { tanpaTenggat?: boolean } = {},
+  o: { tanpaTenggat?: boolean; mendatang?: string } = {},
 ): Promise<Lomba[]> {
   const tanpa = Boolean(o.tanpaTenggat);
+  const mulai = o.mendatang && /^\d{4}-\d{2}-\d{2}$/.test(o.mendatang) ? o.mendatang : null;
   const saring = bulan && /^\d{4}-\d{2}$/.test(bulan) ? bulan : null;
   const baris = await db.$queryRaw<
-    (Omit<Lomba, 'tenggat' | 'buka_daftar' | 'pelaksanaan'> & { tenggat: Date | null; buka_daftar: Date | null; pelaksanaan: Date | null })[]
+    (Omit<Lomba, 'tenggat' | 'buka_daftar' | 'pelaksanaan' | 'dibuat_pada'> & {
+      tenggat: Date | null;
+      buka_daftar: Date | null;
+      pelaksanaan: Date | null;
+      created_at: Date;
+    })[]
   >`
     SELECT id::text, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, status, validasi,
-      buka_daftar, pelaksanaan, pelaksanaan_teks, biaya, hadiah, format, lokasi, sasaran, tema, tautan_panduan, edisi
+      buka_daftar, pelaksanaan, pelaksanaan_teks, biaya, hadiah, format, lokasi, sasaran, tema, tautan_panduan, edisi, created_at
     FROM lomba
     WHERE periode_id = ${periodeId}::uuid AND jenis = ${jenis} AND status <> 'DITOLAK'
       AND (${saring}::text IS NULL OR to_char(tenggat, 'YYYY-MM') = ${saring}::text OR (${tanpa} AND tenggat IS NULL))
+      AND (${mulai}::date IS NULL OR tenggat IS NULL OR tenggat >= ${mulai}::date)
     ORDER BY tenggat NULLS LAST, nama
     LIMIT 1000`;
   const tgl = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
-  return baris.map((b) => ({ ...b, tenggat: tgl(b.tenggat), buka_daftar: tgl(b.buka_daftar), pelaksanaan: tgl(b.pelaksanaan) }));
+  return baris.map(({ created_at, ...b }) => ({
+    ...b,
+    tenggat: tgl(b.tenggat),
+    buka_daftar: tgl(b.buka_daftar),
+    pelaksanaan: tgl(b.pelaksanaan),
+    dibuat_pada: created_at.toISOString(),
+  }));
 }
 
 export async function simpanLomba(
@@ -167,7 +183,8 @@ export async function simpanLomba(
   let panduan: string | null = null;
   if (p.data.tautan_panduan) {
     const cek = periksaUrl(p.data.tautan_panduan);
-    if ('alasan' in cek) return { ok: false, kode: 'VALIDASI_GAGAL', pesan: `Tautan panduan: ${cek.alasan.pesan}` };
+    if ('alasan' in cek)
+      return { ok: false, kode: 'VALIDASI_GAGAL', pesan: `Tautan panduan: ${cek.alasan.pesan}` };
     panduan = cek.url;
   }
   const d = p.data;
@@ -222,7 +239,8 @@ export async function hapusLomba(tx: TxKlien, konteks: Konteks, id: string): Pro
     };
   // Temuan radar otomatis tidak dihapus melainkan ditandai DITOLAK, supaya putaran radar berikutnya
   // tidak memasukkannya lagi (ADR-073). Baris DITOLAK tidak tampil di daftar.
-  if (b.status === 'KANDIDAT_AI') await tx.$executeRaw`UPDATE lomba SET status = 'DITOLAK' WHERE id = ${id}::uuid`;
+  if (b.status === 'KANDIDAT_AI')
+    await tx.$executeRaw`UPDATE lomba SET status = 'DITOLAK' WHERE id = ${id}::uuid`;
   else await tx.$executeRaw`DELETE FROM lomba WHERE id = ${id}::uuid`;
   return { ok: true, nilai: null };
 }

@@ -50,6 +50,15 @@ skrip di laptop pengurus, yang rapuh dan bergantung pada satu komputer. Pemilik 
 9. **Batas dapat diatur lewat env** (`lib/ig/konfig.ts`), nilai di luar rentang aman kembali ke bawaan.
    Tidak ada dependency baru.
 
+10. **Volume dan tampilan (permintaan pemilik 2026-12-11: "jangan terlalu strict", banyak data, nanti disortir).**
+    Antrean dibaca 3 postingan bersamaan (`IG_PARALEL`), anggaran 90 panggilan AI per jalan; tiap postingan yang
+    sedang dibaca memesan 1 panggilan agar anggaran tidak terlampaui, keputusan dedup + simpan tetap satu per satu,
+    dan caption kembar menunggu kembarannya (REPOST tanpa AI). Lomba untuk umum tidak lagi dibuang (hanya yang khusus
+    pelajar SD–SMA); kata kunci ditambah paper, LKTI, BPC, debat, pitching. Sumber diperluas ke 9 akun aktif yang
+    diperiksa lewat Business Discovery. Daftar lomba bawaan "Mendatang" (semua yang masih buka) dengan cari, saring
+    jenis (Esai, Karya tulis & paper, Business plan, Teknologi, Lainnya — `lib/departemen/kelompok-lomba.ts`), urutan,
+    dan detail yang bisa dibuka; "Per bulan" tetap untuk ekspor Excel.
+
 ## Temuan dokumen Meta (diperiksa 2026-12-10)
 
 Ringkasan; tabel lengkap di spec §7.

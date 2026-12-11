@@ -11,7 +11,7 @@ import { jalankanImporIg, type DepsJalan } from '../jalan';
 import { konfigIg } from '../konfig';
 
 const SEKARANG = new Date('2026-12-10T01:00:00Z');
-const K = konfigIg({ INSTAGRAM_ACCESS_TOKEN: 't', INSTAGRAM_BUSINESS_ACCOUNT_ID: '17841413248416938', IG_MAKS_AI_PER_JALAN: '10' });
+const K = konfigIg({ INSTAGRAM_ACCESS_TOKEN: 't', INSTAGRAM_BUSINESS_ACCOUNT_ID: '17841413248416938', IG_MAKS_AI_PER_JALAN: '10', IG_PARALEL: '1' });
 const PAKAI: PakaiMeta = { persen: 5, pulihMenit: null, mentah: {} };
 
 const pg = (kode: string, hariLalu = 1, caption = `Lomba ${kode}`): PosGraph => ({
@@ -268,6 +268,47 @@ describe('jalankanImporIg', () => {
     expect(r.dilewati).toBeUndefined();
     expect(t.antrean.ambilKunci).not.toHaveBeenCalled();
     expect(t.antrean.lepasKunci).toHaveBeenCalledOnce();
+  });
+
+  describe('pemrosesan paralel', () => {
+    const KP = { ...K, paralel: 3 };
+    const lambat = (aktif: { n: number; maks: number }) =>
+      vi.fn(async (): Promise<HasilEkstrakPos> => {
+        aktif.n++;
+        aktif.maks = Math.max(aktif.maks, aktif.n);
+        await new Promise((r) => setTimeout(r, 5));
+        aktif.n--;
+        return { hasil: 'LOMBA', draf: { ...DRAF, nama: `Lomba ${Math.random()}` }, jenis: 'AKADEMIK', panggilanAi: 1, pakaiVisi: false };
+      });
+
+    it('tiga postingan dibaca bersamaan; semua antrean selesai', async () => {
+      const t = tiruan();
+      await t.antrean.sisipkanPos('x', ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].map((k, i) => pg(k, i + 1)));
+      const aktif = { n: 0, maks: 0 };
+      await jalankanImporIg({ pemicu: 'cron' }, deps(t, { konfig: KP, ekstrakPos: lambat(aktif) }));
+      expect(aktif.maks).toBe(3);
+      expect([...t.baris.values()].every((b) => b.status === 'SELESAI')).toBe(true);
+    });
+
+    it('anggaran AI tetap dipatuhi walau paralel', async () => {
+      const t = tiruan();
+      await t.antrean.sisipkanPos('x', Array.from({ length: 10 }, (_, i) => pg(`Q${i}`, i + 1)));
+      const r = await jalankanImporIg({ pemicu: 'cron' }, deps(t, { konfig: { ...KP, maksAi: 4 }, ekstrakPos: lambat({ n: 0, maks: 0 }) }));
+      expect(r.ai).toBe(4);
+      expect([...t.baris.values()].filter((b) => b.status === 'ANTRE')).toHaveLength(6);
+    });
+
+    it('AI tidak tersedia: pekerja lain berhenti, postingan kembali ke antrean', async () => {
+      const t = tiruan();
+      await t.antrean.sisipkanPos('x', Array.from({ length: 8 }, (_, i) => pg(`G${i}`, i + 1)));
+      const ekstrak = vi.fn(async (): Promise<HasilEkstrakPos> => {
+        await new Promise((r) => setTimeout(r, 5));
+        return { hasil: 'GAGAL_AI', panggilanAi: 1, pakaiVisi: false };
+      });
+      await jalankanImporIg({ pemicu: 'cron' }, deps(t, { konfig: KP, ekstrakPos: ekstrak }));
+      expect(ekstrak.mock.calls.length).toBeLessThanOrEqual(3);
+      expect([...t.baris.values()].every((b) => b.status === 'ANTRE')).toBe(true);
+    });
   });
 
   it('galat tak terduga saat memproses: kunci tetap dilepas', async () => {

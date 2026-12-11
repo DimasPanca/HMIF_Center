@@ -15,6 +15,8 @@ export interface KonfigIg {
   posPertama: number;
   posBerkala: number;
   maksAi: number;
+  /** Jumlah postingan yang dibaca AI bersamaan dalam satu jalan. */
+  paralel: number;
   detikCron: number;
   detikTombol: number;
   ambangKeyakinan: number;
@@ -44,7 +46,8 @@ export function konfigIg(env: Env = process.env): KonfigIg {
     maksAkun: bulat(10, 1, 30).parse(ambil(env, 'IG_MAKS_AKUN')),
     posPertama: bulat(100, 10, 200).parse(ambil(env, 'IG_POS_PERTAMA')),
     posBerkala: bulat(25, 5, 100).parse(ambil(env, 'IG_POS_BERKALA')),
-    maksAi: bulat(30, 1, 200).parse(ambil(env, 'IG_MAKS_AI_PER_JALAN')),
+    maksAi: bulat(90, 1, 300).parse(ambil(env, 'IG_MAKS_AI_PER_JALAN')),
+    paralel: bulat(3, 1, 6).parse(ambil(env, 'IG_PARALEL')),
     detikCron: bulat(150, 30, 270).parse(ambil(env, 'IG_MAKS_DETIK_CRON')),
     detikTombol: bulat(240, 30, 280).parse(ambil(env, 'IG_MAKS_DETIK_TOMBOL')),
     ambangKeyakinan: pecahan(0.7, 0, 1).parse(ambil(env, 'IG_AMBANG_KEYAKINAN')),
@@ -65,7 +68,9 @@ export function jadwalBerikutnya(jadwal: string, dari: Date): Date | null {
   const menit = Number(m[1]);
   const jam = Number(m[2]);
   if (menit > 59 || jam > 23) return null;
-  const t = new Date(Date.UTC(dari.getUTCFullYear(), dari.getUTCMonth(), dari.getUTCDate(), jam, menit));
+  const t = new Date(
+    Date.UTC(dari.getUTCFullYear(), dari.getUTCMonth(), dari.getUTCDate(), jam, menit),
+  );
   if (t <= dari) t.setUTCDate(t.getUTCDate() + 1);
   return t;
 }

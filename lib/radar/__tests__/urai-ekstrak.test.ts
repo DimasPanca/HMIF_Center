@@ -89,6 +89,14 @@ describe('cekPoster', () => {
   });
 });
 
+describe('instruksiEkstrak: lomba untuk umum tidak dibuang', () => {
+  it('mahasiswa false hanya bila khusus pelajar sekolah; umum = true', () => {
+    const s = instruksiEkstrak(HARI_INI, 'AKADEMIK');
+    expect(s).toMatch(/umum.*true/i);
+    expect(s).not.toMatch(/umum non-mahasiswa/);
+  });
+});
+
 describe('instruksiEkstrak', () => {
   it('menyebut tanggal hari ini, jenis lomba, dan penanda mode uji', () => {
     const s = instruksiEkstrak(HARI_INI, 'NON_AKADEMIK');

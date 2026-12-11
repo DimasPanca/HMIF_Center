@@ -72,6 +72,27 @@ describe.skipIf(!adaDb)('panel Instagram', { timeout: 120_000 }, () => {
     }
   });
 
+  it('daftar lomba mendatang: tenggat >= hari ini atau kosong; yang lewat tidak; ada waktu ditambahkan', async () => {
+    const { db } = await import('@/lib/db/client');
+    const { daftarLomba } = await import('@/lib/departemen/lomba');
+    const [p] = await db.$queryRaw<{ id: string }[]>`SELECT id::text FROM periode WHERE status = 'AKTIF' LIMIT 1`;
+    const dasar = `Lomba Uji Mendatang ${Date.now()}`;
+    const isi = async (akhir: string, tenggat: string | null) => db.$executeRaw`
+      INSERT INTO lomba (periode_id, jenis, nama, kategori, bidang, penyelenggara, keterangan, tenggat, tenggat_teks, tautan, catatan, status, validasi)
+      VALUES (${p!.id}::uuid, 'AKADEMIK', ${`${dasar} ${akhir}`}, 'Nasional', '', 'Univ Uji', '', ${tenggat}::date, '', 'https://contoh.id/l', '', 'KANDIDAT_AI', '{}'::jsonb)`;
+    await isi('lewat', '2099-01-09');
+    await isi('hari-ini', '2099-01-10');
+    await isi('nanti', '2099-03-01');
+    await isi('kosong', null);
+    try {
+      const r = (await daftarLomba(p!.id, 'AKADEMIK', null, { mendatang: '2099-01-10' })).filter((l) => l.nama.startsWith(dasar));
+      expect(r.map((l) => l.nama.slice(dasar.length + 1))).toEqual(['hari-ini', 'nanti', 'kosong']);
+      expect(r[0]!.dibuat_pada).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    } finally {
+      await db.$executeRaw`DELETE FROM lomba WHERE nama LIKE ${dasar + '%'}`;
+    }
+  });
+
   it('tanpa env token: belum siap, token BELUM_ADA', async () => {
     const { statusPanel } = await import('../panel');
     const p = await statusPanel({});

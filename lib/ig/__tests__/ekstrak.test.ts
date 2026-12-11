@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OpsiTanya, Penyedia } from '@/lib/dhana/penyedia';
+import { KATA_LOMBA } from '@/lib/radar/impor-ig';
 import { rapikanDraf, type DrafLomba } from '@/lib/radar/urai-ekstrak';
 
 import { ekstrakPos, gabungDraf, perluVisi } from '../ekstrak';
@@ -47,6 +48,15 @@ describe('tautan terlalu panjang (review M-6)', () => {
     const d = draf({ tautan_panduan: `https://x.id/${'a'.repeat(1000)}` });
     expect(d.tautan_panduan).toBe('');
   });
+});
+
+describe('kata kunci lomba diperluas', () => {
+  it.each(['Call for Paper Nasional 2027', 'LKTI Nasional Mahasiswa', 'BPC 2027 dibuka!', 'Debat Bahasa Inggris tingkat nasional', 'Pitching startup mahasiswa'])(
+    '%s lolos penyaring awal',
+    (caption) => {
+      expect(KATA_LOMBA.test(caption)).toBe(true);
+    },
+  );
 });
 
 describe('perluVisi', () => {

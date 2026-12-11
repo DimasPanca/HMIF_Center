@@ -41,12 +41,13 @@ const TAB: { kunci: Tab; label: string; deskripsi: string }[] = [
   {
     kunci: 'lomba',
     label: 'Informasi Lomba',
-    deskripsi: 'Lomba akademik skala nasional per bulan, siap diekspor ke Excel',
+    deskripsi: 'Lomba akademik untuk mahasiswa: cari, saring per jenis, lalu ekspor ke Excel',
   },
   {
     kunci: 'berprestasi',
     label: 'Mahasiswa Berprestasi',
-    deskripsi: 'List data mahasiswa berprestasi HMIF FT Untirta, dari form prestasi dan impor Excel',
+    deskripsi:
+      'List data mahasiswa berprestasi HMIF FT Untirta, dari form prestasi dan impor Excel',
   },
   {
     kunci: 'wisudawan',
@@ -89,7 +90,8 @@ export default async function RuangInternal({ searchParams }: PageProps) {
   const tab = (tabTerlihat.find((t) => t.kunci === q.tab) ?? tabTerlihat[0]!).kunci;
   const anggota = anggotaDept(subjek, 'INT');
   const hariIni = tanggalHariIniJakarta();
-  const bulan = /^\d{4}-\d{2}$/.test(q.bulan ?? '') ? q.bulan! : hariIni.slice(0, 7);
+  // Tanpa ?bulan= → tampilan "Mendatang" (semua lomba yang masih buka).
+  const bulan = /^\d{4}-\d{2}$/.test(q.bulan ?? '') ? q.bulan! : null;
 
   let isi: React.ReactNode = null;
   if (tab === 'aspirasi') {
@@ -109,7 +111,12 @@ export default async function RuangInternal({ searchParams }: PageProps) {
     ]);
     isi = <PanelEvaluasi data={data ?? []} departemen={departemen} bolehTulis={anggota} />;
   } else if (tab === 'lomba') {
-    const data = await daftarLomba(konteks.periodeId, 'AKADEMIK', bulan, { tanpaTenggat: true });
+    const data = await daftarLomba(
+      konteks.periodeId,
+      'AKADEMIK',
+      bulan,
+      bulan ? { tanpaTenggat: true } : { mendatang: hariIni },
+    );
     isi = (
       <PanelLomba
         jenis="AKADEMIK"

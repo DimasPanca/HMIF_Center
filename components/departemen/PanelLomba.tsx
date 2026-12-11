@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Fragment, useId, useState, type FormEvent } from 'react';
+import { Fragment, useId, useMemo, useState, type FormEvent } from 'react';
 import {
   BadgeCheck,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -13,6 +14,7 @@ import {
   Plus,
   Radar,
   ScanSearch,
+  Search,
   Sparkles,
   Trophy,
   Trash2,
@@ -42,6 +44,11 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
+import {
+  KELOMPOK_LOMBA,
+  kelompokLomba,
+  type KodeKelompokLomba,
+} from '@/lib/departemen/kelompok-lomba';
 import type { DrafLomba } from '@/lib/radar/urai-ekstrak';
 
 import { panggil } from './aksi';
@@ -85,6 +92,7 @@ export interface LombaTampil {
   tema?: string | null;
   tautan_panduan?: string | null;
   edisi?: string | null;
+  dibuat_pada?: string;
 }
 
 const LABEL_FORMAT: Record<string, string> = {
@@ -93,17 +101,55 @@ const LABEL_FORMAT: Record<string, string> = {
   HIBRIDA: 'Hibrida',
 };
 
-/** Ringkasan kolom detail yang terisi (ADR-085), untuk baris daftar. */
-function ringkasDetail(l: LombaTampil): string[] {
-  return [
-    l.format ? (LABEL_FORMAT[l.format] ?? l.format) : '',
-    l.lokasi ?? '',
-    l.biaya ? `Biaya: ${l.biaya}` : '',
-    l.hadiah ? `Hadiah: ${l.hadiah}` : '',
-    l.pelaksanaan_teks || (l.pelaksanaan ? `Pelaksanaan ${l.pelaksanaan}` : ''),
-    l.sasaran ? `Peserta: ${l.sasaran}` : '',
-  ].filter(Boolean);
+/** Biaya untuk chip: "Gratis" atau "Berbayar" (nominal lengkap di Detail). */
+function biayaSingkat(biaya: string | null | undefined): string {
+  if (!biaya) return '';
+  return /gratis|free|tanpa biaya|rp\s*0\b/i.test(biaya) ? 'Gratis' : 'Berbayar';
 }
+
+/** Baris Detail yang terisi saja (ADR-085). */
+function barisDetail(l: LombaTampil): [string, string][] {
+  const pelaksanaan = l.pelaksanaan_teks || l.pelaksanaan || '';
+  return (
+    [
+      ['Ringkasan', l.keterangan],
+      ['Hadiah', l.hadiah ?? ''],
+      ['Biaya', l.biaya ?? ''],
+      [
+        'Pendaftaran',
+        [l.buka_daftar ? `buka ${l.buka_daftar}` : '', l.tenggat_teks].filter(Boolean).join(' · '),
+      ],
+      ['Pelaksanaan', pelaksanaan],
+      [
+        'Format',
+        [l.format ? (LABEL_FORMAT[l.format] ?? l.format) : '', l.lokasi ?? '']
+          .filter(Boolean)
+          .join(' · '),
+      ],
+      ['Peserta', l.sasaran ?? ''],
+      ['Tema', l.tema ?? ''],
+      ['Edisi', l.edisi ?? ''],
+      ['Catatan', l.catatan],
+    ] as [string, string][]
+  ).filter(([, v]) => v.trim() !== '');
+}
+
+type Urutan = 'TENGGAT' | 'BARU' | 'NAMA';
+
+/** Kolom di bagian "Detail lomba" form: terisi → bagian itu terbuka. */
+const KOLOM_DETAIL_FORM = [
+  'buka_daftar',
+  'pelaksanaan',
+  'pelaksanaan_teks',
+  'biaya',
+  'hadiah',
+  'format',
+  'lokasi',
+  'sasaran',
+  'tema',
+  'tautan_panduan',
+  'edisi',
+] as const;
 
 const BULAN = [
   'Januari',
@@ -288,7 +334,7 @@ export function FormLomba({
           </div>
           <details
             className="rounded-md border border-default px-3 py-2"
-            open={ringkasDetail(nilai as unknown as LombaTampil).length > 0 || !!nilai.buka_daftar}
+            open={KOLOM_DETAIL_FORM.some((k) => !!nilai[k])}
           >
             <summary className="cursor-pointer text-[13px] font-medium text-secondary">
               Detail lomba
@@ -394,8 +440,8 @@ function StatusSumber({ l }: { l: LombaTampil }) {
 }
 
 /**
- * Info lomba per bulan (Internal: akademik; Minat dan Bakat: non-akademik). Tabel mengikuti kolom
- * contoh pemilik dan bisa diekspor ke Excel dengan gaya yang sama.
+ * Info lomba (Internal: akademik; Minat dan Bakat: non-akademik). Bawaan "Mendatang" (`bulan` null): semua lomba
+ * yang masih buka, bisa dicari, disaring per jenis, dan diurutkan; "Per bulan" untuk ekspor Excel.
  */
 export function PanelLomba({
   jenis,
@@ -407,7 +453,8 @@ export function PanelLomba({
 }: {
   jenis: 'AKADEMIK' | 'NON_AKADEMIK';
   data: readonly LombaTampil[];
-  bulan: string;
+  /** `YYYY-MM` = tampilan per bulan; `null` = semua lomba mendatang. */
+  bulan: string | null;
   hariIni: string;
   bolehTulis: boolean;
   dasarHref: string;
@@ -420,6 +467,54 @@ export function PanelLomba({
   const [pesan, setPesan] = useState<string | null>(null);
 
   const [info, setInfo] = useState<string | null>(null);
+  const [cari, setCari] = useState('');
+  const [kelompok, setKelompok] = useState<KodeKelompokLomba | 'SEMUA'>('SEMUA');
+  const [urut, setUrut] = useState<Urutan>('TENGGAT');
+  const [terbuka, setTerbuka] = useState<ReadonlySet<string>>(new Set());
+  const idDetail = useId();
+  const bulanEkspor = bulan ?? hariIni.slice(0, 7);
+
+  const berkelompok = useMemo(() => data.map((l) => ({ l, k: kelompokLomba(l) })), [data]);
+  const jumlah = useMemo(() => {
+    const n = new Map<KodeKelompokLomba, number>();
+    for (const { k } of berkelompok) n.set(k, (n.get(k) ?? 0) + 1);
+    return n;
+  }, [berkelompok]);
+  const tampil = useMemo(() => {
+    const q = cari.trim().toLowerCase();
+    const r = berkelompok
+      .filter(({ k }) => kelompok === 'SEMUA' || k === kelompok)
+      .filter(
+        ({ l }) =>
+          !q ||
+          [l.nama, l.penyelenggara, l.bidang, l.keterangan, l.tema ?? '']
+            .join(' ')
+            .toLowerCase()
+            .includes(q),
+      )
+      .map(({ l, k }) => ({ l, k }));
+    if (urut === 'BARU')
+      r.sort((x, y) => (y.l.dibuat_pada ?? '').localeCompare(x.l.dibuat_pada ?? ''));
+    else if (urut === 'NAMA') r.sort((x, y) => x.l.nama.localeCompare(y.l.nama, 'id'));
+    else
+      r.sort(
+        (x, y) =>
+          (x.l.tenggat ?? '9999').localeCompare(y.l.tenggat ?? '9999') ||
+          x.l.nama.localeCompare(y.l.nama, 'id'),
+      );
+    return r;
+  }, [berkelompok, kelompok, cari, urut]);
+  const labelKelompok = (k: KodeKelompokLomba) =>
+    KELOMPOK_LOMBA.find((x) => x.kode === k)?.label ?? '';
+  const tanpaTenggat = tampil.filter(({ l }) => !l.tenggat).length;
+  function alihDetail(id: string) {
+    setTerbuka((s) => {
+      const b = new Set(s);
+      if (b.has(id)) b.delete(id);
+      else b.add(id);
+      return b;
+    });
+  }
 
   async function aksi(id: string, jalur: string, method: 'POST' | 'DELETE') {
     setSibuk(`${id}:${jalur}`);
@@ -440,7 +535,7 @@ export function PanelLomba({
     const r = h.data;
     setInfo(
       r.baru > 0
-        ? `${r.baru} lomba baru ditambahkan dari ${r.ditemukan} temuan. Cek bulan lain bila tenggatnya bukan bulan ini.`
+        ? `${r.baru} lomba baru ditambahkan dari ${r.ditemukan} temuan.`
         : `Tidak ada lomba baru (${r.ditemukan} temuan sudah ada di daftar).`,
     );
     router.refresh();
@@ -449,33 +544,67 @@ export function PanelLomba({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1" role="group" aria-label="Pilih bulan">
-          <Button asChild variant="outline" size="icon-sm">
-            <Link
-              href={`${dasarHref}&bulan=${geserBulan(bulan, -1)}`}
-              aria-label="Bulan sebelumnya"
-            >
-              <ChevronLeft aria-hidden="true" />
-            </Link>
-          </Button>
-          <p
-            className="min-w-36 text-center text-[14px] font-medium text-primary tabular-nums"
-            aria-live="polite"
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Tampilan daftar"
+            className="inline-flex rounded-lg border border-default bg-subtle p-0.5 text-[13px]"
           >
-            {namaBulan(bulan)}
-          </p>
-          <Button asChild variant="outline" size="icon-sm">
-            <Link href={`${dasarHref}&bulan=${geserBulan(bulan, 1)}`} aria-label="Bulan berikutnya">
-              <ChevronRight aria-hidden="true" />
-            </Link>
-          </Button>
+            {[
+              { label: 'Mendatang', href: dasarHref, aktif: bulan === null },
+              {
+                label: 'Per bulan',
+                href: `${dasarHref}&bulan=${bulanEkspor}`,
+                aktif: bulan !== null,
+              },
+            ].map((t) => (
+              <Link
+                key={t.label}
+                href={t.href}
+                aria-current={t.aktif ? 'page' : undefined}
+                className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                  t.aktif ? 'bg-panel text-primary shadow-xs' : 'text-secondary hover:text-primary'
+                }`}
+                data-testid={`lomba-tampilan-${t.aktif ? 'aktif' : 'lain'}`}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </div>
+          {bulan ? (
+            <div className="flex items-center gap-1" role="group" aria-label="Pilih bulan">
+              <Button asChild variant="outline" size="icon-sm">
+                <Link
+                  href={`${dasarHref}&bulan=${geserBulan(bulan, -1)}`}
+                  aria-label="Bulan sebelumnya"
+                >
+                  <ChevronLeft aria-hidden="true" />
+                </Link>
+              </Button>
+              <p
+                className="min-w-32 text-center text-[14px] font-medium text-primary tabular-nums"
+                aria-live="polite"
+              >
+                {namaBulan(bulan)}
+              </p>
+              <Button asChild variant="outline" size="icon-sm">
+                <Link
+                  href={`${dasarHref}&bulan=${geserBulan(bulan, 1)}`}
+                  aria-label="Bulan berikutnya"
+                >
+                  <ChevronRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm">
             <a
-              href={`/api/lomba/ekspor?jenis=${jenis}&bulan=${bulan}`}
+              href={`/api/lomba/ekspor?jenis=${jenis}&bulan=${bulanEkspor}`}
               download
               data-testid="lomba-ekspor"
+              title={`Ekspor lomba bertenggat ${namaBulan(bulanEkspor)}`}
             >
               <Download aria-hidden="true" />
               Ekspor Excel
@@ -521,7 +650,7 @@ export function PanelLomba({
       </div>
       <p className="text-[12px] text-tertiary">
         {jenis === 'AKADEMIK'
-          ? 'Lomba skala nasional dari infolomba.id dan berita, diperbarui setiap hari.'
+          ? 'Lomba dari Instagram, infolomba.id, dan berita, diperbarui setiap hari.'
           : 'Lomba di Banten, Jabodetabek, sampai Bandung (e-sport dan lomba daring dari mana saja), diperbarui setiap hari.'}{' '}
         Buka tautannya sebelum disebarkan, lalu tandai terverifikasi atau tolak.
       </p>
@@ -542,17 +671,87 @@ export function PanelLomba({
         </p>
       ) : null}
 
-      {data.length === 0 ? (
+      {data.length > 0 ? (
+        <div className="flex flex-col gap-2" data-testid="lomba-saring">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-tertiary"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                value={cari}
+                onChange={(e) => setCari(e.target.value)}
+                placeholder="Cari nama, penyelenggara, tema…"
+                aria-label="Cari lomba"
+                className="h-8 pl-8 text-[13px]"
+                data-testid="lomba-cari"
+              />
+            </div>
+            <Select
+              value={urut}
+              onChange={(e) => setUrut(e.target.value as Urutan)}
+              aria-label="Urutkan lomba"
+              className="h-8 w-auto text-[13px] sm:ml-auto"
+              data-testid="lomba-urut"
+            >
+              <option value="TENGGAT">Tenggat terdekat</option>
+              <option value="BARU">Baru ditambahkan</option>
+              <option value="NAMA">Nama A–Z</option>
+            </Select>
+          </div>
+          <div role="group" aria-label="Saring jenis lomba" className="flex flex-wrap gap-1.5">
+            {[
+              { kode: 'SEMUA' as const, label: 'Semua', n: data.length },
+              ...KELOMPOK_LOMBA.map((k) => ({ ...k, n: jumlah.get(k.kode) ?? 0 })).filter(
+                (k) => k.n > 0,
+              ),
+            ].map((k) => (
+              <button
+                key={k.kode}
+                type="button"
+                aria-pressed={kelompok === k.kode}
+                onClick={() => setKelompok(k.kode)}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] font-medium transition-colors ${
+                  kelompok === k.kode
+                    ? 'border-[var(--primary)] bg-[var(--primary-subtle)] text-primary'
+                    : 'border-default bg-panel text-secondary hover:text-primary'
+                }`}
+                data-testid={`lomba-kelompok-${k.kode}`}
+              >
+                {k.label}
+                <span className="text-tertiary tabular-nums">{k.n}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-[12px] text-tertiary" aria-live="polite">
+            {tampil.length} lomba
+            {bulan ? ` bertenggat ${namaBulan(bulan)}` : ' masih buka'}
+            {tanpaTenggat ? ` · ${tanpaTenggat} belum ada tenggat` : ''}
+          </p>
+        </div>
+      ) : null}
+
+      {tampil.length === 0 ? (
         <Empty className="min-h-[240px] border border-default">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Trophy aria-hidden="true" />
             </EmptyMedia>
-            <EmptyTitle>Belum ada lomba bertenggat {namaBulan(bulan)}</EmptyTitle>
+            <EmptyTitle>
+              {data.length > 0
+                ? 'Tidak ada lomba yang cocok'
+                : bulan
+                  ? `Belum ada lomba bertenggat ${namaBulan(bulan)}`
+                  : 'Belum ada lomba yang masih buka'}
+            </EmptyTitle>
             <EmptyDescription>
-              {bolehTulis
-                ? 'Tekan "Cari lomba terbaru" untuk mengambil dari internet, atau pilih bulan lain.'
-                : 'Pilih bulan lain. Daftar ini diperbarui otomatis setiap hari.'}
+              {data.length > 0
+                ? 'Ubah kata kunci atau pilih jenis lain.'
+                : bolehTulis
+                  ? 'Tekan "Ambil sekarang" di Sumber Instagram atau "Cari lomba terbaru".'
+                  : 'Daftar ini diperbarui otomatis setiap hari.'}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -562,150 +761,214 @@ export function PanelLomba({
           className="relative overflow-x-auto rounded-xl border border-default bg-panel"
         >
           <table
-            className="w-full min-w-[980px] border-collapse text-[13px]"
+            className="w-full min-w-[760px] border-collapse text-[13px]"
             data-testid="lomba-tabel"
           >
             <thead className="bg-subtle text-left text-[12px] text-secondary">
               <tr className="border-b border-default">
                 <th className="h-9 w-10 px-3 pl-4 font-medium">No</th>
-                <th className="h-9 px-3 font-medium">Nama kegiatan</th>
-                <th className="h-9 px-3 font-medium">Bidang</th>
-                <th className="h-9 px-3 font-medium">Penyelenggara</th>
-                <th className="h-9 px-3 font-medium">Tenggat</th>
-                <th className="h-9 px-3 font-medium">Sumber</th>
+                <th className="h-9 px-3 font-medium">Lomba</th>
+                <th className="h-9 w-44 px-3 font-medium">Tenggat</th>
+                <th className="h-9 w-36 px-3 font-medium">Sumber</th>
                 <th className="h-9 px-3 pr-4">
                   <span className="sr-only">Aksi</span>
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)] align-top">
-              {data.map((l, i) => (
-                <Fragment key={l.id}>
-                  {!l.tenggat && (i === 0 || data[i - 1]!.tenggat) ? (
-                    <tr className="bg-subtle" data-testid="lomba-tanpa-tenggat">
-                      <td colSpan={7} className="px-4 py-2 text-[12px] font-medium text-secondary">
-                        Belum ada tenggat — buka tautannya untuk memastikan tanggal pendaftaran
-                      </td>
-                    </tr>
-                  ) : null}
-                  <tr>
-                    <td className="px-3 py-2.5 pl-4 text-tertiary tabular-nums">{i + 1}</td>
-                    <td className="max-w-[22rem] px-3 py-2.5">
-                      <a
-                        href={l.tautan}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-start gap-1 font-medium text-primary hover:underline"
-                      >
-                        {l.nama}
-                        <ExternalLink
-                          className="mt-0.5 size-3.5 shrink-0 text-tertiary"
-                          aria-hidden="true"
-                        />
-                      </a>
-                      <p className="mt-0.5 text-[12px] text-tertiary">
-                        {l.kategori}
-                        {l.keterangan ? ` · ${l.keterangan}` : ''}
-                      </p>
-                      {ringkasDetail(l).length ? (
-                        <p className="mt-0.5 text-[12px] text-secondary" data-testid="lomba-detail">
-                          {ringkasDetail(l).join(' · ')}
-                        </p>
-                      ) : null}
-                      {l.tautan_panduan ? (
-                        <a
-                          href={l.tautan_panduan}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[12px] text-accent hover:underline"
+              {tampil.map(({ l, k }, i) => {
+                const buka = terbuka.has(l.id);
+                const detail = barisDetail(l);
+                const biaya = biayaSingkat(l.biaya);
+                const pisahTanpaTenggat =
+                  urut === 'TENGGAT' && !l.tenggat && (i === 0 || tampil[i - 1]!.l.tenggat);
+                return (
+                  <Fragment key={l.id}>
+                    {pisahTanpaTenggat ? (
+                      <tr className="bg-subtle" data-testid="lomba-tanpa-tenggat">
+                        <th
+                          colSpan={5}
+                          scope="colgroup"
+                          className="px-4 py-2 text-left text-[12px] font-medium text-secondary"
                         >
-                          Panduan
-                        </a>
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-2.5 text-secondary" data-label="Bidang">
-                      <span>{l.bidang || '-'}</span>
-                    </td>
-                    <td className="px-3 py-2.5 text-secondary" data-label="Penyelenggara">
-                      <span>{l.penyelenggara || '-'}</span>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap" data-label="Tenggat">
-                      <span className="grid gap-0.5">
-                        {l.tenggat ? (
-                          <DeadlineBadge
-                            deadline={l.tenggat}
-                            hariIni={hariIni}
-                            className="text-[12px]"
-                          />
-                        ) : (
-                          <span className="text-tertiary">-</span>
-                        )}
-                        {l.tenggat_teks ? (
-                          <span className="text-[12px] text-tertiary">{l.tenggat_teks}</span>
-                        ) : null}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5" data-label="Sumber">
-                      <StatusSumber l={l} />
-                    </td>
-                    <td className="px-3 py-2.5 pr-4" data-label="">
-                      {bolehTulis ? (
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            title="Cek sumber"
-                            aria-label={`Cek sumber ${l.nama}`}
-                            loading={sibuk === `${l.id}:/cek`}
-                            onClick={() => void aksi(l.id, '/cek', 'POST')}
+                          Belum ada tenggat — buka tautannya untuk memastikan tanggal pendaftaran
+                        </th>
+                      </tr>
+                    ) : null}
+                    <tr>
+                      <td className="px-3 py-3 pl-4 text-tertiary tabular-nums">{i + 1}</td>
+                      <td className="max-w-[30rem] px-3 py-3" data-label="Lomba">
+                        <div className="min-w-0">
+                          <a
+                            href={l.tautan}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="line-clamp-2 font-medium text-primary hover:underline"
+                            title={l.nama}
                           >
-                            <ScanSearch aria-hidden="true" />
-                          </Button>
-                          {l.status !== 'TERVERIFIKASI' ? (
+                            {l.nama}
+                            <ExternalLink
+                              className="ml-1 inline size-3.5 align-[-2px] text-tertiary"
+                              aria-hidden="true"
+                            />
+                          </a>
+                          <p className="mt-0.5 truncate text-[12px] text-tertiary">
+                            {[l.penyelenggara, l.bidang, l.kategori].filter(Boolean).join(' · ')}
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-1" data-testid="lomba-detail">
+                            <Badge variant="outline" className="rounded-md">
+                              {labelKelompok(k)}
+                            </Badge>
+                            {biaya ? (
+                              <Badge
+                                variant="outline"
+                                className="rounded-md"
+                                title={l.biaya ?? undefined}
+                              >
+                                {biaya}
+                              </Badge>
+                            ) : null}
+                            {l.format ? (
+                              <Badge variant="outline" className="rounded-md">
+                                {LABEL_FORMAT[l.format] ?? l.format}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3" data-label="Tenggat">
+                        <span className="grid gap-0.5">
+                          {l.tenggat ? (
+                            <DeadlineBadge
+                              deadline={l.tenggat}
+                              hariIni={hariIni}
+                              className="text-[12px]"
+                            />
+                          ) : (
+                            <span className="text-[12px] text-tertiary">Belum ada</span>
+                          )}
+                          {l.tenggat_teks ? (
+                            <span
+                              className="line-clamp-1 text-[12px] text-tertiary"
+                              title={l.tenggat_teks}
+                            >
+                              {l.tenggat_teks}
+                            </span>
+                          ) : null}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3" data-label="Sumber">
+                        <StatusSumber l={l} />
+                      </td>
+                      <td className="px-3 py-3 pr-4" data-label="">
+                        <div className="flex justify-end gap-1">
+                          {detail.length || l.tautan_panduan ? (
                             <Button
                               variant="ghost"
-                              size="icon-sm"
-                              title="Tandai terverifikasi"
-                              aria-label={`Tandai ${l.nama} terverifikasi`}
-                              loading={sibuk === `${l.id}:/verifikasi`}
-                              onClick={() => void aksi(l.id, '/verifikasi', 'POST')}
+                              size="sm"
+                              aria-expanded={buka}
+                              aria-controls={`${idDetail}-${l.id}`}
+                              onClick={() => alihDetail(l.id)}
+                              data-testid="lomba-buka-detail"
                             >
-                              <BadgeCheck aria-hidden="true" />
+                              Detail
+                              <ChevronDown
+                                className={`transition-transform ${buka ? 'rotate-180' : ''}`}
+                                aria-hidden="true"
+                              />
                             </Button>
                           ) : null}
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            title="Sunting"
-                            aria-label={`Sunting ${l.nama}`}
-                            onClick={() => setForm(l)}
-                          >
-                            <Pencil aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            title={
-                              l.status === 'KANDIDAT_AI'
-                                ? 'Tolak (tidak akan diambil lagi)'
-                                : 'Hapus'
-                            }
-                            aria-label={`${l.status === 'KANDIDAT_AI' ? 'Tolak' : 'Hapus'} ${l.nama}`}
-                            loading={sibuk === `${l.id}:`}
-                            onClick={() => void aksi(l.id, '', 'DELETE')}
-                          >
-                            {l.status === 'KANDIDAT_AI' ? (
-                              <X aria-hidden="true" />
-                            ) : (
-                              <Trash2 aria-hidden="true" />
-                            )}
-                          </Button>
+                          {bolehTulis ? (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                title="Cek sumber"
+                                aria-label={`Cek sumber ${l.nama}`}
+                                loading={sibuk === `${l.id}:/cek`}
+                                onClick={() => void aksi(l.id, '/cek', 'POST')}
+                              >
+                                <ScanSearch aria-hidden="true" />
+                              </Button>
+                              {l.status !== 'TERVERIFIKASI' ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  title="Tandai terverifikasi"
+                                  aria-label={`Tandai ${l.nama} terverifikasi`}
+                                  loading={sibuk === `${l.id}:/verifikasi`}
+                                  onClick={() => void aksi(l.id, '/verifikasi', 'POST')}
+                                >
+                                  <BadgeCheck aria-hidden="true" />
+                                </Button>
+                              ) : null}
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                title="Sunting"
+                                aria-label={`Sunting ${l.nama}`}
+                                onClick={() => setForm(l)}
+                              >
+                                <Pencil aria-hidden="true" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                title={
+                                  l.status === 'KANDIDAT_AI'
+                                    ? 'Tolak (tidak akan diambil lagi)'
+                                    : 'Hapus'
+                                }
+                                aria-label={`${l.status === 'KANDIDAT_AI' ? 'Tolak' : 'Hapus'} ${l.nama}`}
+                                loading={sibuk === `${l.id}:`}
+                                onClick={() => void aksi(l.id, '', 'DELETE')}
+                              >
+                                {l.status === 'KANDIDAT_AI' ? (
+                                  <X aria-hidden="true" />
+                                ) : (
+                                  <Trash2 aria-hidden="true" />
+                                )}
+                              </Button>
+                            </>
+                          ) : null}
                         </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                </Fragment>
-              ))}
+                      </td>
+                    </tr>
+                    {buka ? (
+                      <tr id={`${idDetail}-${l.id}`} className="bg-subtle">
+                        <td colSpan={5} className="px-4 py-3 sm:pl-14">
+                          <dl
+                            className="grid gap-x-8 gap-y-2 text-[13px] sm:grid-cols-[8rem_1fr]"
+                            data-testid="lomba-isi-detail"
+                          >
+                            {detail.map(([label, nilai]) => (
+                              <Fragment key={label}>
+                                <dt className="text-tertiary">{label}</dt>
+                                <dd className="whitespace-pre-line text-secondary">{nilai}</dd>
+                              </Fragment>
+                            ))}
+                            {l.tautan_panduan ? (
+                              <>
+                                <dt className="text-tertiary">Panduan</dt>
+                                <dd>
+                                  <a
+                                    href={l.tautan_panduan}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-accent hover:underline"
+                                  >
+                                    Buka guidebook
+                                  </a>
+                                </dd>
+                              </>
+                            ) : null}
+                          </dl>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -104,7 +104,7 @@ export function instruksiEkstrak(hariIni: string, jenis: 'AKADEMIK' | 'NON_AKADE
     '- tenggat_teks: tenggat seperti tertulis di poster (mis. "20 Desember 2026" atau "Gelombang 1: 5 Jan").',
     '- tautan: link pendaftaran/guidebook lengkap dengan https:// bila ada (bit.ly, linktr.ee, situs). Jangan mengarang.',
     '- keterangan: ringkas 1-4 kalimat: hadiah, biaya pendaftaran, sasaran peserta, tahapan penting.',
-    '- mahasiswa: false HANYA bila jelas khusus siswa SD/SMP/SMA atau umum non-mahasiswa; selain itu true.',
+    '- mahasiswa: false HANYA bila jelas khusus siswa SD/SMP/SMA (mahasiswa tidak boleh ikut). Lomba untuk umum atau tidak menyebut sasaran = true.',
     '- buka_daftar/pelaksanaan: tanggal buka pendaftaran / pelaksanaan (final) bila tertulis jelas; pelaksanaan_teks seperti tertulis.',
     '- biaya: biaya pendaftaran seperti tertulis ("Gratis", "Rp100.000/tim"). hadiah: ringkas (total hadiah, juara).',
     '- format: ONLINE (daring), OFFLINE (luring), HIBRIDA; lokasi: kota/kampus bila luring.',

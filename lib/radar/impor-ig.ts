@@ -67,7 +67,7 @@ export interface DepsImporIg {
 }
 
 export const KATA_LOMBA =
-  /lomba|kompetisi|competition|olimpiade|olympiad|hackathon|hackfest|contest|challenge|turnamen|tournament|championship|esai|essay|karya tulis|\bkti\b|business plan|case study|ideathon|datathon|cup\b|sayembara/i;
+  /lomba|kompetisi|competition|olimpiade|olympiad|hackathon|hackfest|contest|challenge|turnamen|tournament|championship|esai|essay|karya tulis|\bl?kti\b|business plan|\bbpc\b|paper|case study|ideathon|datathon|cup\b|sayembara|debat|debate|pitching|\bpitch\b/i;
 
 export const permalinkIg = (kode: string) => `https://www.instagram.com/p/${kode}/`;
 
