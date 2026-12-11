@@ -77,8 +77,10 @@ Ringkasan; tabel lengkap di spec §7.
 - Tiruan: unit `lib/ig/__tests__/*.test.ts`, DB `lib/ig/__tests__/db.test.ts` (hmif_uji, berurutan),
   e2e `e2e/lomba-ig.spec.ts`. **Ini bukan bukti integrasi Meta.**
 - Sungguhan (wajib sebelum integrasi disebut berhasil):
-  `npm run uji -- npx tsx scripts/cek-ig-graph.ts infolomba csrelatedcompetitions`. Hasil: _belum dijalankan_
-  (menunggu token baru dari pemilik).
+  `npm run uji -- npx tsx scripts/cek-ig-graph.ts infolomba csrelatedcompetitions`. Hasil 2026-12-11: **LULUS**
+  dengan token User baru (v27.0, database uji). Per akun: 2 halaman × 10 postingan, paging mundur benar, kuota Meta
+  2%. Satu jalan penuh: 194 postingan masuk antrean, 16 diproses (8 lomba baru KANDIDAT_AI, 7 bukan lomba, 1 repost),
+  23 panggilan AI (7 visi), kuota Meta 6%, 103 detik. Pemeriksaan `debug_token` belum diuji (App ID/Secret belum diisi).
 - Tinjauan seluruh branch (2026-12-10) menemukan 2 kritis, 6 penting, 6 minor; semuanya diperbaiki dengan tes yang
   gagal dulu (lihat commit "IG Graph: perbaikan tinjauan").
 
