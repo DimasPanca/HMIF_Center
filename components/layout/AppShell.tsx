@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 
 import { DhanaPanel } from '@/components/dhana/DhanaPanel';
 import { AppSidebar, type JumlahApproval } from '@/components/layout/AppSidebar';
@@ -36,10 +37,12 @@ const UKURAN = {
 
 function Dhana({ buka, setBuka }: { buka: boolean; setBuka: (v: boolean) => void }) {
   const { state } = useSidebar();
+  // Ruang Rapat Daring memakai bilah kontrol di bawah layar; tombol melayang akan menutupinya (Dhana tetap ada di menu).
+  const diRapat = /^\/rapat\/hmf-[^/]+$/.test(usePathname() ?? '');
   return (
     <>
       {/* HP: sidebar tersembunyi, jadi Dhana mendapat tombol melayang di pojok kiri bawah. */}
-      {!buka ? (
+      {!buka && !diRapat ? (
         <button
           type="button"
           data-testid="dhana-buka-hp"

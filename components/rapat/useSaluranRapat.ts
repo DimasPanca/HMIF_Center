@@ -7,6 +7,8 @@
  * ditambahkan unik per id (maks 500 di memori). Jeda mengikuti `jeda_ms` dari server, 8 detik saat tab tersembunyi.
  * Berhenti saat rapat selesai, pemanggil ditolak/keluar, atau ditolak server. `putaran` > 0 menyalakan saluran; nilai baru
  * (mis. setelah masuk lagi) memulai ulang dari kursor kosong. Bentuk hasil (`SaluranRapat`) adalah titik ganti ke WebSocket.
+ * Saat jaringan kembali (`online`) atau tab kembali terlihat, cek dilakukan segera (tidak menunggu jeda). `terputus` naik
+ * setelah 2 cek gagal berturut-turut, untuk indikator "koneksi ke rapat terputus".
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
@@ -24,6 +26,8 @@ export interface SaluranRapat {
   pesan: PesanRapat[];
   voting: VotingRapat[];
   galat: string | null;
+  /** Cek berkala gagal ≥ 2 kali berturut-turut (jaringan putus atau server tidak menjawab). */
+  terputus: boolean;
   kirim: (aksi: AksiMasukan) => Promise<boolean>;
 }
 
@@ -35,6 +39,7 @@ export function useSaluranRapat(kode: string, putaran: number): SaluranRapat {
   const [pesan, setPesan] = useState<PesanRapat[]>([]);
   const [voting, setVoting] = useState<VotingRapat[]>([]);
   const [galat, setGalat] = useState<string | null>(null);
+  const [gagalBeruntun, setGagalBeruntun] = useState(0);
   const kursor = useRef<string | null>(null);
   const terakhir = useRef<KeadaanRapat | null>(null);
 
@@ -57,9 +62,16 @@ export function useSaluranRapat(kode: string, putaran: number): SaluranRapat {
     let berhenti = false;
     kursor.current = null;
     let pemicu: ReturnType<typeof setTimeout> | undefined;
+    let sedang = false;
+    // Status KELUAR bisa terbaca sesaat sebelum rapat SELESAI ikut terbaca (dua pernyataan, READ COMMITTED). Cek
+    // beberapa kali lagi supaya peserta melihat "Rapat telah berakhir", bukan "Anda sudah keluar".
+    let sisaCekKeluar = 2;
+    setGagalBeruntun(0);
 
     const cek = async () => {
-      if (berhenti) return;
+      if (berhenti || sedang) return;
+      sedang = true;
+      clearTimeout(pemicu);
       let lanjut = true;
       try {
         const q = new URLSearchParams();
@@ -70,25 +82,39 @@ export function useSaluranRapat(kode: string, putaran: number): SaluranRapat {
         if (r.ok && j?.ok && j.data) {
           terapkan(j.data);
           setGalat(null);
-          lanjut = j.data.rapat.status === 'AKTIF' && (j.data.saya.status === 'MASUK' || j.data.saya.status === 'LOBI');
+          setGagalBeruntun(0);
+          const st = j.data.saya.status;
+          if (st === 'MASUK' || st === 'LOBI') sisaCekKeluar = 2;
+          lanjut = j.data.rapat.status === 'AKTIF' && (st === 'MASUK' || st === 'LOBI' || (st === 'KELUAR' && sisaCekKeluar-- > 0));
         } else if (r.status === 401 || r.status === 403 || r.status === 404 || r.status === 410) {
           setGalat(j?.error?.message ?? 'Rapat tidak dapat dibuka.');
           lanjut = false;
         } else {
           setGalat('Koneksi ke rapat terganggu. Mencoba lagi…');
+          setGagalBeruntun((n) => n + 1);
         }
       } catch {
         setGalat('Koneksi ke rapat terganggu. Mencoba lagi…');
+        setGagalBeruntun((n) => n + 1);
       }
-      if (berhenti || !lanjut) return;
+      sedang = false;
+      if (!lanjut) berhenti = true;
+      if (berhenti) return;
       const jeda = document.hidden ? JEDA_TERSEMBUNYI_MS : (terakhir.current?.rapat.jeda_ms ?? 2500);
       pemicu = setTimeout(() => void cek(), jeda);
     };
 
+    const segera = () => {
+      if (!document.hidden) void cek();
+    };
     void cek();
+    window.addEventListener('online', segera);
+    document.addEventListener('visibilitychange', segera);
     return () => {
       berhenti = true;
       clearTimeout(pemicu);
+      window.removeEventListener('online', segera);
+      document.removeEventListener('visibilitychange', segera);
     };
   }, [putaran, kode, terapkan]);
 
@@ -115,5 +141,5 @@ export function useSaluranRapat(kode: string, putaran: number): SaluranRapat {
     [kode, terapkan],
   );
 
-  return { keadaan, peserta, pesan, voting, galat, kirim };
+  return { keadaan, peserta, pesan, voting, galat, terputus: gagalBeruntun >= 2, kirim };
 }

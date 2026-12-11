@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasilTarik, rencanaTarik, urutanGrid } from '../aturan';
+import { AMBANG_AUDIO_SELALU, hasilTarik, rencanaTarik, urutanGrid } from '../aturan';
 import type { PesertaRapat } from '../skema';
 
 function orang(i: number, ubah: Partial<PesertaRapat> = {}): PesertaRapat {
@@ -59,7 +59,7 @@ describe('rencanaTarik', () => {
     expect(r.lepas.every((k) => k.endsWith('/video'))).toBe(true);
   });
 
-  it('layar dan peserta yang disorot ditarik lapis h; audio mic mati tidak ditarik', () => {
+  it('layar dan peserta yang disorot ditarik lapis h; rapat kecil tetap menarik audio yang sedang bisu', () => {
     const p = [
       orang(0),
       orang(1, { layar: true, trek: [{ nama: 'layar', jenis: 'layar' }, { nama: 'video', jenis: 'video', rid: ['h', 'l'] }] }),
@@ -69,7 +69,23 @@ describe('rencanaTarik', () => {
     // Layar terbit tanpa simulcast (selalu resolusi penuh), jadi ditarik tanpa rid.
     expect(r.tarik).toContainEqual({ sesi: 'sesi-p01', nama: 'layar' });
     expect(r.tarik).toContainEqual({ sesi: 'sesi-p02', nama: 'video', rid: 'h' });
-    expect(r.tarik.some((t) => t.sesi === 'sesi-p02' && t.nama === 'audio')).toBe(false);
+    // Mic mati = trek senyap; tetap ditarik supaya suaranya langsung masuk begitu mic dinyalakan.
+    expect(r.tarik).toContainEqual({ sesi: 'sesi-p02', nama: 'audio' });
+  });
+
+  it('rapat besar (> AMBANG_AUDIO_SELALU): audio yang mic-nya mati tidak ditarik', () => {
+    const p = [orang(0), ...Array.from({ length: AMBANG_AUDIO_SELALU }, (_, i) => orang(i + 1, { mic: i % 2 === 0 }))];
+    const r = rencanaTarik({ saya: SAYA, peserta: p, halaman: 1, sorot: null, sudah: [] });
+    expect(audio(r)).toHaveLength(AMBANG_AUDIO_SELALU / 2);
+  });
+
+  it('mic dinyalakan di rapat kecil: tidak ada tarik atau lepas baru (audio sudah tersambung)', () => {
+    const bisu = [orang(0), orang(1, { mic: false })];
+    const awal = rencanaTarik({ saya: SAYA, peserta: bisu, halaman: 1, sorot: null, sudah: [] });
+    const sudah = awal.tarik.map((t) => `${t.sesi}/${t.nama}`);
+    const nyala = rencanaTarik({ saya: SAYA, peserta: [orang(0), orang(1, { mic: true })], halaman: 1, sorot: null, sudah });
+    expect(nyala.tarik.map((t) => `${t.sesi}/${t.nama}`).filter((k) => !sudah.includes(k))).toEqual([]);
+    expect(nyala.lepas).toEqual([]);
   });
 
   it('trek tanpa simulcast ditarik tanpa rid; peserta LOBI/KELUAR atau tanpa sesi tidak ditarik', () => {

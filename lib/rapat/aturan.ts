@@ -91,7 +91,15 @@ export interface TrekTarik {
 export const kunciTrek = (t: { sesi: string; nama: string }) => `${t.sesi}/${t.nama}`;
 
 /**
- * Trek yang perlu ditarik dari SFU: audio semua peserta lain yang mic-nya menyala; video hanya untuk ubin di halaman
+ * Rapat sampai sekian peserta: audio SEMUA peserta yang sudah menerbitkan mikrofon ditarik terus, termasuk yang sedang
+ * membisu (trek bisu hanya mengirim senyap, hampir tanpa data). Saat mic dinyalakan suaranya langsung terdengar, tanpa
+ * menunggu cek berkala + tarik ulang yang dulu bisa gagal sehingga "suara kadang tidak masuk". Rapat lebih besar hanya
+ * menarik audio yang mic-nya menyala, supaya unduhan tetap ringan.
+ */
+export const AMBANG_AUDIO_SELALU = 30;
+
+/**
+ * Trek yang perlu ditarik dari SFU: audio peserta lain (lihat `AMBANG_AUDIO_SELALU`); video hanya untuk ubin di halaman
  * aktif (lapis `l`, atau `h` bila disorot); layar selalu. `rid` hanya diminta bila trek itu terbit dengan rid tersebut
  * (simulcast). `lepas` = kunci di `sudah` yang tidak direncanakan lagi.
  */
@@ -104,11 +112,12 @@ export function rencanaTarik(o: {
 }): { tarik: TrekTarik[]; lepas: string[] } {
   const diHalaman = new Set(halamanVideo(urutanGrid(o.peserta, o.saya), o.halaman).isi.map((p) => p.id));
   const tarik: TrekTarik[] = [];
+  const audioSelalu = o.peserta.filter((p) => p.status === 'MASUK').length <= AMBANG_AUDIO_SELALU;
   for (const p of o.peserta) {
     if (p.id === o.saya || p.status !== 'MASUK' || !p.sesi_sfu) continue;
     for (const t of p.trek) {
       const ingin =
-        t.jenis === 'audio' ? p.mic : t.jenis === 'layar' ? p.layar : p.kamera && (diHalaman.has(p.id) || p.id === o.sorot);
+        t.jenis === 'audio' ? audioSelalu || p.mic : t.jenis === 'layar' ? p.layar : p.kamera && (diHalaman.has(p.id) || p.id === o.sorot);
       if (!ingin) continue;
       const rid: 'h' | 'l' = t.jenis === 'video' && p.id !== o.sorot ? 'l' : 'h';
       tarik.push({ sesi: p.sesi_sfu, nama: t.nama, ...(t.rid?.includes(rid) ? { rid } : {}) });

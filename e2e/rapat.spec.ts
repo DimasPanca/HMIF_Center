@@ -6,6 +6,8 @@
  * Host (pengurus sementara) membuat rapat → tamu membuka /gabung/<kode> dan menunggu → host mengizinkan → chat,
  * angkat tangan, voting → host menyalakan pencatatan, tamu setuju, transkrip masuk → host mengakhiri → tamu melihat
  * rapat berakhir → hasil rapat berisi ringkasan palsu → Jadikan notulensi membuka form terisi. Menolak database produksi.
+ * Juga: lobi pra-gabung (meter mikrofon & pilihan perangkat dengan perangkat palsu Chromium) dan masuk lagi otomatis
+ * setelah server menandai peserta KELUAR karena lama tidak cek (HP terkunci / jaringan putus).
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -18,6 +20,8 @@ import { hashSandi } from '../lib/auth/sandi';
 import { PASSWORD_UJI } from './fixtures/akun';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
+// Perangkat palsu Chromium untuk lobi pra-gabung (meter mikrofon, daftar perangkat). SFU tetap palsu: tanpa media.
+test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }, permissions: ['camera', 'microphone'] });
 
 // Server dev mengompilasi route saat pertama dipanggil dan DB uji bisa lambat; pengecekan berkala tiap 2,5 detik.
 const TUNGGU = { timeout: 45_000 };
@@ -87,9 +91,16 @@ test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakh
   await page.getByTestId('rapat-masuk').click();
   await expect(page.getByTestId('rapat-ruang')).toBeVisible(TUNGGU);
 
-  const konteksTamu = await browser.newContext();
+  const konteksTamu = await browser.newContext({ permissions: ['camera', 'microphone'] });
   const tamu = await konteksTamu.newPage();
   await tamu.goto(`/gabung/${kode}`);
+  // Lobi pra-gabung: menyalakan mic memunculkan meter; pengaturan perangkat berisi daftar mikrofon.
+  await expect(tamu.getByTestId('rapat-pratinjau')).toBeVisible(TUNGGU);
+  await tamu.getByRole('button', { name: 'Nyalakan mikrofon' }).click();
+  await expect(tamu.getByRole('meter', { name: 'Level mikrofon' })).toBeVisible(TUNGGU);
+  await tamu.getByRole('button', { name: 'Pengaturan perangkat' }).click();
+  await expect(tamu.getByLabel('Mikrofon', { exact: true })).not.toHaveValue('');
+  await tamu.keyboard.press('Escape');
   await tamu.getByLabel('Nama Anda').fill('Tamu Uji');
   await tamu.getByRole('button', { name: 'Gabung' }).click();
   await expect(tamu.getByTestId('rapat-lobi')).toContainText('Menunggu diizinkan host', TUNGGU);
@@ -97,6 +108,19 @@ test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakh
   await page.getByRole('tab', { name: /Ruang tunggu/ }).click();
   await page.getByRole('button', { name: 'Izinkan Tamu Uji' }).click(TUNGGU);
   await expect(tamu.getByTestId('rapat-ruang')).toBeVisible(TUNGGU);
+  // Pilihan di lobi terbawa: tamu masuk dengan mikrofon menyala.
+  await expect(tamu.getByRole('button', { name: 'Matikan mikrofon' })).toBeVisible(TUNGGU);
+
+  // Server menandai tamu KELUAR (seperti saat HP terkunci > 25 detik) → tamu masuk lagi sendiri tanpa menekan apa pun.
+  await sql`UPDATE rapat_peserta p SET status = 'KELUAR', keluar_pada = now() FROM rapat r
+    WHERE r.id = p.rapat_id AND r.kode = ${kode} AND p.nama = 'Tamu Uji'`;
+  await sql`UPDATE rapat_sinyal s SET revisi = revisi + 1 FROM rapat r WHERE r.id = s.rapat_id AND r.kode = ${kode}`;
+  await expect(tamu.getByTestId('rapat-status')).toContainText('Menyambungkan ulang', TUNGGU);
+  await expect(tamu.getByTestId('rapat-status')).toHaveCount(0, TUNGGU);
+  await expect(tamu.getByTestId('rapat-ruang')).toBeVisible();
+  const [kembali] = await sql<{ status: string }[]>`SELECT p.status FROM rapat_peserta p JOIN rapat r ON r.id = p.rapat_id
+    WHERE r.kode = ${kode} AND p.nama = 'Tamu Uji'`;
+  expect(kembali!.status).toBe('MASUK');
 
   await tamu.getByRole('tab', { name: 'Chat' }).click();
   await tamu.getByLabel('Tulis pesan').fill('halo host');
@@ -108,7 +132,8 @@ test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakh
   await page.getByRole('tab', { name: 'Peserta' }).click();
   await expect(page.getByTestId('rapat-antrean-tangan')).toContainText('Tamu Uji (1)', TUNGGU);
 
-  await page.getByRole('button', { name: 'Voting' }).click();
+  await page.getByRole('button', { name: 'Lainnya' }).click();
+  await page.getByRole('button', { name: 'Buat voting' }).click();
   await page.getByLabel('Pertanyaan').fill('Setuju jadwal baru?');
   await page.getByLabel('Opsi 1').fill('Ya');
   await page.getByLabel('Opsi 2').fill('Tidak');
@@ -120,6 +145,7 @@ test('host membuat rapat, tamu diizinkan, chat, tangan, voting, lalu rapat diakh
   await expect(page.getByTestId('rapat-voting')).toContainText('Ya · 1', TUNGGU);
 
   // Pencatatan: host menyalakan, tamu melihat banner & menyetujui, transkrip masuk lewat route tamu.
+  await page.getByRole('button', { name: 'Lainnya' }).click();
   await page.getByRole('button', { name: 'Mulai catat' }).click();
   await expect(tamu.getByTestId('rapat-catat-aktif')).toContainText('Sedang dicatat', TUNGGU);
   // Menutup dengan Escape bukan persetujuan: dialog tetap terbuka sampai peserta memilih.

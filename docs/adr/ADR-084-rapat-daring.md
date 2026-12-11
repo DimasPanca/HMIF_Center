@@ -58,3 +58,25 @@ realtime.
   tersambung ditolak Cloudflare (410 "Session appears to be disconnected"). Bagi layar dan HP sungguhan tetap diuji
   manual.
 - Tanpa kunci Cloudflare, halaman Rapat menampilkan "belum disiapkan Admin"; fitur lain tidak terdampak.
+
+## Pembaruan 2026-12-11 — kestabilan media dan alur rapat
+
+Keluhan pemilik: "kadang suara tidak masuk". Penyebab yang ditemukan di kode dan perbaikannya:
+
+1. **Audio ditarik ulang setiap mic dinyalakan.** Dulu audio peserta hanya ditarik saat mic-nya menyala, jadi setiap
+   kali mic dinyalakan pendengar menunggu cek berkala lalu tarik ulang ke SFU (bisa gagal). Kini rapat ≤ 30 peserta
+   menarik audio semua peserta yang sudah menerbitkan mic, termasuk yang bisu (trek bisu hanya mengirim senyap)
+   (`AMBANG_AUDIO_SELALU` di `lib/rapat/aturan.ts`).
+2. **Tarik yang gagal tidak pernah dicoba lagi** sampai daftar peserta berubah. Kini dicoba lagi tiap 3 detik.
+3. **Tanpa pemulihan koneksi.** Koneksi `failed`, `disconnected` > 5 detik, atau tidak tersambung dalam 15 detik kini
+   dibangun ulang otomatis (sesi SFU baru, terbit ulang trek lokal, tarik ulang trek remote) dengan jeda 0–15 detik,
+   maksimal 6 kali lalu tombol "Sambungkan ulang"; peristiwa `online` mencoba segera (`lib/rapat/koneksi.ts`).
+4. **Autoplay ditolak diam-diam.** Kini muncul tombol "Aktifkan suara" (dan klik apa pun di halaman membuka suara).
+5. **Perangkat terputus** (headset dicabut, Bluetooth berganti) kini diambil ulang otomatis; mic yang dibisukan sistem
+   dilaporkan. Perangkat (mic, kamera, speaker) bisa diganti di tengah rapat tanpa renegosiasi.
+6. **Peserta tertandai KELUAR** setelah 25 detik tanpa cek (HP terkunci, tab dibekukan) kini masuk lagi otomatis tanpa
+   membongkar media; menutup tab mengirim `keluar` (fetch keepalive). Dikeluarkan host (DITOLAK) tidak masuk lagi.
+
+Alur dirapikan: lobi pra-gabung (pratinjau kamera, meter mic, pilihan perangkat, tes speaker; pilihan diingat di
+peramban) → ruang tunggu (bisa dibatalkan) → ruang rapat (indikator kualitas koneksi, daftar status, cincin peserta
+yang berbicara) → keluar (bisa masuk lagi) / rapat berakhir. Tanpa migrasi dan tanpa perubahan API.

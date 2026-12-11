@@ -23,7 +23,7 @@ export default async function GabungRapatPage({ params }: { params: Promise<{ ko
   const konteks = await konteksSaatIni();
   if (konteks?.sesi.isActive) redirect(`/rapat/${kode}`);
   return (
-    <div className="min-h-dvh bg-app text-primary">
+    <div className="flex min-h-dvh flex-col bg-app text-primary">
       <RuangRapat kode={kode} mode="tamu" siap={sfuSiap()} palsu={sfuPalsu()} namaSaya={null} judul={rapat.judul} selesai={rapat.status === 'SELESAI'} />
     </div>
   );

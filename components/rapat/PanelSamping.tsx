@@ -2,18 +2,24 @@
 
 /**
  * Panel samping ruang rapat (ADR-084): kartu voting terakhir, lalu tab Peserta / Chat / Ruang tunggu (host & co-host).
- * Test id: rapat-voting, rapat-antrean-tangan, rapat-daftar-peserta, rapat-chat, rapat-lobi-daftar.
+ * Di layar lebar menjadi kolom kanan; di HP/tablet menjadi lembar yang naik dari bawah. Tab dikendalikan ruang rapat
+ * (tombol Peserta/Chat di bilah kontrol). Test id: rapat-panel, rapat-voting, rapat-antrean-tangan,
+ * rapat-daftar-peserta, rapat-chat, rapat-lobi-daftar.
  */
-import { Hand, MicOff } from 'lucide-react';
+import { Hand, MicOff, MoreHorizontal, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { potongTautan, urutanTangan } from '@/lib/rapat/aturan';
 import type { PesanRapat, PesertaRapat, VotingRapat } from '@/lib/rapat/skema';
 
+import { inisial } from './GridPeserta';
 import type { AksiMasukan } from './useSaluranRapat';
+
+export type TabPanel = 'peserta' | 'chat' | 'lobi';
 
 const jam = (iso: string) =>
   new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(iso));
@@ -28,7 +34,15 @@ export function PanelSamping({
   peranSaya,
   catat,
   kirim,
+  tab,
+  onTab,
+  onTutup,
+  className = '',
 }: {
+  tab: TabPanel;
+  onTab: (t: TabPanel) => void;
+  onTutup: () => void;
+  className?: string;
   peserta: PesertaRapat[];
   pesan: PesanRapat[];
   voting: VotingRapat[];
@@ -59,7 +73,11 @@ export function PanelSamping({
   }
 
   return (
-    <aside className="flex min-h-0 flex-col gap-3 rounded-[12px] border border-default bg-panel p-3">
+    <aside
+      data-testid="rapat-panel"
+      aria-label="Panel rapat"
+      className={`min-h-0 flex-col gap-3 rounded-[12px] border border-default bg-panel p-3 max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-40 max-xl:h-[min(78dvh,40rem)] max-xl:rounded-b-none max-xl:shadow-[var(--shadow-lg)] xl:h-[calc(100dvh-11rem)] xl:min-h-[28rem] ${className}`}
+    >
       {vote && (
         <section data-testid="rapat-voting" aria-label="Voting" className="space-y-2 rounded-[8px] border border-default p-3">
           <p className="text-[14px] font-medium">{vote.pertanyaan}</p>
@@ -89,12 +107,17 @@ export function PanelSamping({
         </section>
       )}
 
-      <Tabs defaultValue="peserta" className="flex min-h-0 flex-1 flex-col">
-        <TabsList>
-          <TabsTrigger value="peserta">Peserta ({masuk.length})</TabsTrigger>
-          <TabsTrigger value="chat">Chat</TabsTrigger>
-          {host && <TabsTrigger value="lobi">Ruang tunggu ({lobi.length})</TabsTrigger>}
-        </TabsList>
+      <Tabs value={tab} onValueChange={(v) => onTab(v as TabPanel)} className="flex min-h-0 flex-1 flex-col">
+        <div className="flex items-center gap-2">
+          <TabsList className="min-w-0 flex-1">
+            <TabsTrigger value="peserta">Peserta ({masuk.length})</TabsTrigger>
+            <TabsTrigger value="chat">Chat</TabsTrigger>
+            {host && <TabsTrigger value="lobi">Ruang tunggu ({lobi.length})</TabsTrigger>}
+          </TabsList>
+          <Button variant="ghost" size="icon-sm" aria-label="Tutup panel" title="Tutup panel" onClick={onTutup}>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
 
         <TabsContent value="peserta" className="min-h-0 flex-1 space-y-3 overflow-y-auto">
           {tangan.length > 0 && (
@@ -108,43 +131,70 @@ export function PanelSamping({
               ))}
             </ol>
           )}
-          <ul data-testid="rapat-daftar-peserta" className="space-y-1">
-            {masuk.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] px-2 py-1.5 text-[14px] hover:bg-subtle">
-                <span className="min-w-0 flex-1 truncate">
-                  {p.nama}
-                  {p.id === sayaId && <span className="text-secondary"> (Anda)</span>}
-                </span>
-                {LABEL_PERAN[p.peran] && <span className="rounded-[6px] bg-muted px-1.5 text-[12px]">{LABEL_PERAN[p.peran]}</span>}
-                {p.tamu && <span className="rounded-[6px] bg-muted px-1.5 text-[12px]">Tamu</span>}
-                {!p.mic && <MicOff className="size-3.5 text-secondary" aria-label="Mikrofon mati" />}
-                {host && catat && !p.catat_didukung && (
-                  <span className="w-full text-[12px] text-secondary">ucapan tidak tercatat (peramban tidak mendukung)</span>
-                )}
-                {host && p.id !== sayaId && p.peran !== 'HOST' && (
-                  <span className="flex w-full flex-wrap gap-1">
-                    {p.mic && (
-                      <Button variant="ghost" size="sm" aria-label={`Bisukan ${p.nama}`} onClick={() => void kirim({ jenis: 'bisukan', peserta_id: p.id })}>
-                        Bisukan
-                      </Button>
-                    )}
-                    {peranSaya === 'HOST' && !p.tamu && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={p.peran === 'COHOST' ? `Cabut co-host ${p.nama}` : `Jadikan co-host ${p.nama}`}
-                        onClick={() => void kirim({ jenis: 'cohost', peserta_id: p.id, nilai: p.peran !== 'COHOST' })}
-                      >
-                        {p.peran === 'COHOST' ? 'Cabut co-host' : 'Jadikan co-host'}
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="sm" aria-label={`Keluarkan ${p.nama}`} onClick={() => void kirim({ jenis: 'keluarkan', peserta_id: p.id })}>
-                      Keluarkan
-                    </Button>
+          <ul data-testid="rapat-daftar-peserta" className="space-y-0.5">
+            {masuk.map((p) => {
+              const kelola = host && p.id !== sayaId && p.peran !== 'HOST';
+              return (
+                <li key={p.id} className="flex items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-[14px] hover:bg-subtle">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-muted)] text-[11px] font-semibold text-secondary"
+                  >
+                    {inisial(p.nama)}
                   </span>
-                )}
-              </li>
-            ))}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">
+                      {p.nama}
+                      {p.id === sayaId && <span className="text-secondary"> (Anda)</span>}
+                    </span>
+                    {(LABEL_PERAN[p.peran] || p.tamu || (host && catat && !p.catat_didukung)) && (
+                      <span className="block truncate text-[12px] text-secondary">
+                        {[LABEL_PERAN[p.peran], p.tamu ? 'Tamu' : null, host && catat && !p.catat_didukung ? 'ucapan tidak tercatat (peramban tidak mendukung)' : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                  </span>
+                  {p.mic ? null : <MicOff className="size-3.5 shrink-0 text-[var(--danger)]" aria-label="Mikrofon mati" />}
+                  {kelola && (
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Kelola ${p.nama}`} title={`Kelola ${p.nama}`}>
+                          <MoreHorizontal className="size-4" aria-hidden="true" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="flex w-52 flex-col p-1.5">
+                        {p.mic && (
+                          <Button variant="ghost" size="sm" className="justify-start" aria-label={`Bisukan ${p.nama}`} onClick={() => void kirim({ jenis: 'bisukan', peserta_id: p.id })}>
+                            Bisukan
+                          </Button>
+                        )}
+                        {peranSaya === 'HOST' && !p.tamu && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="justify-start"
+                            aria-label={p.peran === 'COHOST' ? `Cabut co-host ${p.nama}` : `Jadikan co-host ${p.nama}`}
+                            onClick={() => void kirim({ jenis: 'cohost', peserta_id: p.id, nilai: p.peran !== 'COHOST' })}
+                          >
+                            {p.peran === 'COHOST' ? 'Cabut co-host' : 'Jadikan co-host'}
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="justify-start text-[var(--danger)] hover:text-[var(--danger)]"
+                          aria-label={`Keluarkan ${p.nama}`}
+                          onClick={() => void kirim({ jenis: 'keluarkan', peserta_id: p.id })}
+                        >
+                          Keluarkan dari rapat
+                        </Button>
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </TabsContent>
 

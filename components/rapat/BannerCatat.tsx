@@ -25,8 +25,12 @@ export function BannerCatat({
   if (!catat) return null;
   return (
     <>
-      <p data-testid="rapat-catat-aktif" role="status" className="rounded-[8px] border border-default bg-subtle px-3 py-2 text-[13px]">
-        Sedang dicatat: ucapan peserta yang mikrofonnya menyala diubah menjadi teks untuk draf notulensi.
+      <p data-testid="rapat-catat-aktif" role="status" className="flex items-start gap-2 rounded-[8px] border border-default bg-panel px-3 py-2 text-[13px]">
+        <span aria-hidden="true" className="mt-[5px] size-2 shrink-0 rounded-full bg-[var(--danger)]" />
+        <span>
+          <span className="font-medium">Sedang dicatat:</span>{' '}
+          <span className="text-secondary">ucapan peserta yang mikrofonnya menyala diubah menjadi teks untuk draf notulensi.</span>
+        </span>
       </p>
       {/* Menutup (Escape, klik di luar) bukan persetujuan: peserta harus memilih salah satu tombol. */}
       <Dialog open={!setuju} onOpenChange={() => undefined}>
